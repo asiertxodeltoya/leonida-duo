@@ -4,6 +4,57 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.9.2
+
+The work of jorcer05, pull request 3, on top of 0.9.1.
+
+**What:** new vehicles of the host get to a guest sooner, and fade in instead of popping up.
+
+**Why:** a guest who drives saw cars appear out of nothing. `tools/coop_friend.py` listened to two consoles with 0.9.1
+for 75 seconds, with the host in the car of the guest. Half of the 99 new vehicles were told about at less than 79 m,
+and 72 of them were ahead. Then it took 240 ms (median) until their model was told too, and up to 1 second.
+
+**How:**
+
+- `shepherd` looks for new ones each 0.25 seconds instead of 0.5: the vehicles and the people in turns.
+- New ones go first in a part, twice in case that one gets lost: vehicles, whoever is in them, then people on foot.
+- Each new one has its place and its look in the same part. A look that came before its place was thrown away, and the
+  guest had to wait for the next turn.
+- `crowd` lets the models of the next vehicles load while the game makes one. Drivers are made before people on foot.
+- People and vehicles fade in for half a second, with `entity_set_alpha`.
+
+No message changed.
+
+**Tests:** four new ones in `test_streets.cpp`, which fail without the change. In the pretend game with 60 people around,
+five new cars were told about after 0.1 seconds on average, instead of 0.32.
+
+**Console:** not tried yet. Look at new cars ahead while a guest drives, at the frame rate of the host, and at whether
+each car is all there half a second later, also one that a guest gets into at once. How long models take to load there is
+not known.
+
+**Open:** the game of the host makes many cars at about 80 m, so some will still appear in sight. People on foot come
+even later: half of them at less than 37 m.
+
+**Seen with 0.9.1:** the host stayed in the moving car of the guest for all of the 75 seconds. Getting into cars seems to
+work, says a player. Planes and helicopters do not work yet. The log says why a friend was made again: six times, as they
+"had to look different".
+
+**Review:** the four new tests were run without the changes too, and they fail then. With them all pass: 1132 of the
+menu, 722 of the base, 193 of the loader, 20 of the hidden parts, 50 of the tools, the examples of the docs and the
+number types. The connection between simulated consoles works as before.
+
+One thing to keep in mind: the game counts a model as wanted or not, not by how many. If a car of the host goes away
+while `garage` loads the same model for a friend, `loadAhead` lets it go for both. That should be rare. If the car of a
+friend stays away, look there first.
+
+**The console of the host with 0.9.1:** 411 of 411 natives, and three players at once. A friend was made again 5 times in
+40 seconds while they chose characters, and not once in 40 seconds after that.
+
+**Open, the game closed by itself once with 0.9.1.** Nobody was connected yet. The log ends without an error. The last
+rows used were "Be the host", and then "Who" on the page "Clothes & looks" of OpenLeonidaMenu, while a character from the
+page "Online" was chosen. `disguise` and `self/model` both dress the player and do not know of each other. Whether that
+is why is not known. Until then, choose characters on the page "Online" only.
+
 ## 0.9.1
 
 The work of jorcer05, pull request 2, on top of 0.9.0.

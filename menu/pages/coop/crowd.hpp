@@ -63,6 +63,7 @@ class Crowd {
         bool isDown = false;    /* as they died on the console of the host */
         bool isCowering = false;
         bool isTaken = false; /* the player drives away with it */
+        float fading = -1.0F; /* seconds since it began to appear, or below 0 once it is all there */
     };
 
     void read(const Street &news);
@@ -73,6 +74,11 @@ class Crowd {
     void clearStreet(ol::EntityKind kind);
     void remove(Extra &extra);
     void makeNext();
+    void loadAhead();
+    [[nodiscard]] bool isMissing(const Extra &extra) const;
+    static void beginFade(Extra &extra);
+    static void fadeIn(Extra &extra);
+    static void endFade(Extra &extra);
     static void personAppeared(const ol::Person &person);
     static void vehicleAppeared(const ol::Vehicle &vehicle, ol::VehicleResult result);
     void refuse(uint64_t model);
@@ -86,10 +92,12 @@ class Crowd {
 
     static constexpr int32_t most = Shepherd::mostPeople + Shepherd::mostVehicles;
     static constexpr int32_t mostRefused = 16;
+    static constexpr int32_t mostAhead = 4;
 
     Extra extras_[most];
     uint64_t refused_[mostRefused] = {}; /* models that did not load */
     int32_t nextRefused_ = 0;
+    uint64_t ahead_[mostAhead] = {}; /* models of vehicles that load before their turn, or 0 */
     ol::Vec3 center_; /* where the host is */
     Ride ride_ = {};  /* of the host */
     ol::Vehicle offered_;

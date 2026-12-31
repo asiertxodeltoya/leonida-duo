@@ -50,6 +50,7 @@ class Shepherd {
         bool isCowering = false;
         bool isLeftOut = false; /* in a vehicle that the others do not have */
         bool isWanted = false; /* in the last count */
+        uint8_t toldNew = 0;   /* in how many parts it came first, as somebody new */
         bool isVictim = false; /* of a guest */
         uint32_t upsetAt = 0;  /* the frame in which they were told to do something about a guest, or 0 */
         uint16_t taken[ol::mostPlayers] = {}; /* the harm that each guest told last */
@@ -70,6 +71,7 @@ class Shepherd {
     [[nodiscard]] bool isTold(const Shared &shared) const;
     void writeMove(StreetMove &move, const Shared &shared, const ol::Vec3 &origin) const;
     [[nodiscard]] int32_t count() const;
+    void writeNew(const ol::Vec3 &origin);
 
     static constexpr int32_t most = mostPeople + mostVehicles;
 
@@ -81,6 +83,7 @@ class Shepherd {
     int32_t nextMove_ = 0;
     int32_t nextLook_ = 0;
     float untilCount_ = 0.0F; /* seconds */
+    bool isPeoplesTurn_ = false;
     float untilPart_ = 0.0F;
     int32_t crimes_ = 0;
     int32_t told_ = 0; /* how many the log said last */

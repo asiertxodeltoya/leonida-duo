@@ -646,6 +646,39 @@ TEST(aCrowdedStreetFitsInTurns) {
     static_cast<void>(hired);
 }
 
+/* In a crowd too, the others hear of a new car soon, and of its place and its look at once: one is of no use without the
+ * other. */
+TEST(aNewCarIsToldAboutBeforeTheCrowd) {
+    constexpr int32_t soon = 8; /* frames, of 30 in a second */
+    startHost();
+    for (int32_t i = 0; i < 60; i++) {
+        putPerson(5.0F + static_cast<float>(i));
+    }
+    hostFrames(240);
+    for (int32_t wait = 0; wait < 5; wait++) {
+        hostFrames(7); /* at any time */
+        const int32_t slot = putCar(80.0F, static_cast<float>(wait * 5));
+        const int32_t driving = putPerson(80.0F, static_cast<float>(wait * 5));
+        sit(driving, slot, seats::driver);
+        int32_t frames = 0;
+        bool isTold = false;
+        while (!isTold && frames < 200) {
+            frames++;
+            const Street now = hostFrames(1).last;
+            const uint16_t id = shepherd.idOf(Vehicle(handleOf(slot)));
+            for (int32_t i = 0; id != 0 && i < now.lookCount; i++) {
+                isTold = isTold || now.looks[i].id == id;
+            }
+            bool isPlaced = false;
+            for (int32_t i = 0; i < now.moveCount; i++) {
+                isPlaced = isPlaced || now.moves[i].id == id;
+            }
+            CHECK(!isTold || isPlaced);
+        }
+        CHECK(frames <= soon);
+    }
+}
+
 /* With 30 frames per second too, there are 25 parts in each one. */
 TEST(slowFramesDoNotHoldTheStreetsUp) {
     startHost();
@@ -1036,6 +1069,56 @@ TEST(theStreetsComeBackWhenTheHostIsSilentOrInAScene) {
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
 }
 
+TEST(theDriverComesBeforeThePeopleOnFoot) {
+    startGuest();
+    constexpr int32_t walkers = 3;
+    StreetLook looks[walkers + 2] = {lookOf(car, StreetLook::Vehicle), lookOf(driver, StreetLook::Person)};
+    StreetMove moves[walkers + 2] = {moveOf(car, 60.0F), moveOf(driver, 60.0F)};
+    moves[1].vehicle = car;
+    moves[1].seat = seats::driver;
+    for (int32_t i = 0; i < walkers; i++) {
+        const auto id = static_cast<uint16_t>(50 + i);
+        looks[i + 2] = lookOf(id, StreetLook::Person);
+        moves[i + 2] = moveOf(id, 5.0F + static_cast<float>(i));
+    }
+    const Street carOnly = streetWith({looks, 1}, {moves, 1});
+    guestFrames(&carOnly, 30);
+    CHECK(crowd.vehicle(car));
+    const Street street = streetWith(looks, moves);
+    for (int32_t i = 0; i < 60 && crowd.vehicle(car).isSeatFree(seats::driver); i++) {
+        guestFrames(&street, 1);
+    }
+    CHECK(!crowd.vehicle(car).isSeatFree(seats::driver));
+    CHECK(countOf(EntityKind::Person, ofMenu) <= 2); /* the driver, and the next one at most */
+}
+
+/* They do not pop up. */
+TEST(aCarOfTheHostFadesIn) {
+    using Alpha = test::Recorded<menu::natives::entitySetAlpha>;
+    using Opaque = test::Recorded<menu::natives::entityResetAlpha>;
+    startGuest();
+    Alpha::use();
+    Opaque::use();
+    const StreetLook looks[] = {lookOf(car, StreetLook::Vehicle)};
+    const StreetMove moves[] = {moveOf(car, 40.0F)};
+    const Street street = streetWith(looks, moves);
+    int32_t frames = 0;
+    while (!crowd.vehicle(car) && frames++ < 60) {
+        guestFrames(&street, 1);
+    }
+    CHECK(Alpha::count >= 1);
+    CHECK(Alpha::args[2].i < 60);
+    guestFrames(&street, 7);
+    CHECK(Alpha::args[2].i > 60);
+    CHECK(Alpha::args[2].i < 255);
+    CHECK_EQUAL(Opaque::count, 0);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(Opaque::count, 1); /* and then the game has it as any other one */
+    const int32_t calls = Alpha::count;
+    guestFrames(&street, 60);
+    CHECK_EQUAL(Alpha::count, calls);
+}
+
 TEST(aModelThatDoesNotLoadDoesNotHoldUpTheOthers) {
     startGuest();
     ModelLoaded::result = 0;
@@ -1045,6 +1128,23 @@ TEST(aModelThatDoesNotLoadDoesNotHoldUpTheOthers) {
     const int32_t requests = RequestModel::count;
     guestFrames(&street, 700);
     CHECK(RequestModel::count <= requests + 2); /* they are not asked for again and again */
+}
+
+/* The game makes one after the other, but their models can load meanwhile. */
+TEST(theNextCarsLoadMeanwhile) {
+    startGuest();
+    ModelLoaded::result = 0;
+    StreetLook looks[] = {lookOf(1, StreetLook::Vehicle), lookOf(2, StreetLook::Vehicle), lookOf(3, StreetLook::Vehicle)};
+    for (int32_t i = 0; i < count(looks); i++) {
+        looks[i].model += static_cast<uint64_t>(i) + 1; /* no other test has them */
+    }
+    const StreetMove moves[] = {moveOf(1, 30.0F), moveOf(2, 50.0F), moveOf(3, 70.0F)};
+    const Street street = streetWith(looks, moves);
+    guestFrames(&street, 3);
+    CHECK(RequestModel::count >= 4);
+    guestFrames(&street, 60);
+    CHECK(RequestModel::count <= 5); /* each of them once, and once to make it */
+    guestFrames(nullptr, 320); /* the game gives up, and is free for the next test */
 }
 
 /* --- Together in one vehicle ------------------------------------------------------------------- */
