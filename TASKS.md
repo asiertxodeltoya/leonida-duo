@@ -7,6 +7,7 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Blows and damage between friends | A | `mirror`, `companion`, `friend` | in 0.5.0, both ways work with `coop_friend.py` |
 | Streets of the host: traffic, people and what they do | A | `street`, `shepherd`, `crowd`, `glide` | in 0.6.0, the side of the host works with `coop_friend.py`, that of a guest is not tried yet |
 | Vehicles together: ride along, change the driver, see the one of a guest with its paint | A | `garage`, `passenger` | riding with a friend works on a console with 0.7.0; changing the driver is not tried yet |
+| Whoever drives makes the traffic, not always the host | jorcer05 | `lead` (new), `street`, `shepherd`, `crowd`, `garage` | in 0.10.0, not tried on a console yet |
 | Money and police together | A | `loot`, `chase` | played on two consoles with 0.7.2, see below |
 | Friends and one waypoint on the map | A | `marks` | in 0.8.0, not tried on a console yet |
 | All of OpenLeonidaMenu, with buttons of its own | A | not there: `menu/tree`, `menu/common`, `base/core` | in 0.9.0, not tried on a console yet |
@@ -37,6 +38,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The cars of friends and of the host still shake a little | 0.8.1 | jorcer05, see 0.9.1 |
 | Getting in pushes the driver away, and passengers fall out of moving cars | 0.8.1 | jorcer05, see 0.9.1 |
 | A friend vanishes for a moment when they choose another look | 0.7.2 | free: the log of 0.9.1 says that this is why |
-| New cars of the host pop up in front of a guest | 0.9.1 | jorcer05, see 0.9.2 |
+| New cars of the host pop up in front of a guest | 0.9.1 | jorcer05: 0.9.2 did not help on the screen, see 0.10.0 |
 | The game closed by itself, maybe as both menus change the looks | 0.9.1 | A, see 0.9.2 |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |

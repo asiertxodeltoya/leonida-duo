@@ -505,12 +505,12 @@ template <typename T> void deliver(const T &message, int32_t player) {
 
 void arrive(const PeerState &state, int32_t player = 1) {
     if (player == 0) {
-        HostMessage message = {};
+        StreetMessage message = {};
         message.player = state;
         deliver(message, player);
         return;
     }
-    GuestMessage message = {};
+    PlayerMessage message = {};
     message.player = state;
     deliver(message, player);
 }
@@ -563,7 +563,7 @@ PeerState ownMessage() {
     PeerState own;
     CHECK(box().out.isWhole());
     const bool isHost = box().wish.role == static_cast<uint32_t>(LinkRole::Host);
-    CHECK_EQUAL(box().out.size, isHost ? sizeof(HostMessage) : sizeof(GuestMessage));
+    CHECK_EQUAL(box().out.size, isHost ? sizeof(StreetMessage) : sizeof(PlayerMessage));
     std::memcpy(&own, box().out.bytes, sizeof own);
     return own;
 }

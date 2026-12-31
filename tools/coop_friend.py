@@ -5,7 +5,7 @@ It joins a host like another console does, and walks around them: standing, walk
 --host it is the host, for the other way round, with a few people and cars around the player. With --fights they stand
 close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
 --rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
-get in, and drive around. With --gives the player gets that many dollars from them, and with --wanted the police. With
+get in, and drive around. From then on the streets are theirs, with --people and --cars around the start. With --gives the player gets that many dollars from them, and with --wanted the police. With
 --waypoint they set one on the map, 300 metres to the north of the player. --name gives the first of them another name.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
@@ -13,8 +13,8 @@ get in, and drive around. With --gives the player gets that many dollars from th
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --fights
     python tools/coop_friend.py --host ABCD2345
 
-The packets are those of base/docs/LINK.md. What is in them is PeerState in menu/pages/coop/peer.hpp, and HostMessage or
-GuestMessage in street.hpp.
+The packets are those of base/docs/LINK.md. What is in them is PeerState in menu/pages/coop/peer.hpp, and StreetMessage
+or PlayerMessage in street.hpp.
 """
 
 from __future__ import annotations
@@ -39,12 +39,15 @@ PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4III")
 STREET = struct.Struct("<3f4BHbBHH")
 STREET_LOOK = struct.Struct("<HBBIIIQ")
 STREET_MOVE = struct.Struct("<HBB3h3hIHbB")
-MOST_LOOKS, MOST_MOVES, MOST_HARM, MOST_PARTS = 5, 32, 16, 180
+MOST_LOOKS, MOST_MOVES, MOST_HARM, MOST_PARTS = 5, 31, 16, 180
 GUEST_END = struct.Struct(f"<HbBHH{2 * MOST_HARM}H")
 OWN_VEHICLE = struct.Struct(f"<Q3h3hIHBBI{MOST_PARTS}I")
+OWN_PLACE = struct.Struct("<Q3h3hIHBBI")  # the same without the parts
 FIRST_OWN_VEHICLE = 0xFF00
-HOST_SIZE = PEER_STATE.size + STREET.size + MOST_LOOKS * STREET_LOOK.size + MOST_MOVES * STREET_MOVE.size
-GUEST_SIZE = PEER_STATE.size + GUEST_END.size + OWN_VEHICLE.size
+IDS_OF_EACH = FIRST_OWN_VEHICLE // 4
+STREETS_AT = PEER_STATE.size + OWN_PLACE.size
+STREET_SIZE = STREETS_AT + STREET.size + MOST_LOOKS * STREET_LOOK.size + MOST_MOVES * STREET_MOVE.size
+PLAYER_SIZE = PEER_STATE.size + GUEST_END.size + OWN_VEHICLE.size
 BUFFALO = 0x006FB8715D528CAE  # a car
 PERSON, VEHICLE = 1, 2
 DEAD, STREET_FIGHTING, COWERING = 1, 2, 4
@@ -119,8 +122,8 @@ class Street:
 
     def read(self, content: bytes) -> None:
         now = time.monotonic()
-        *origin, looks, moves, _, _, self.ride, self.seat, _, self.taken, _ = STREET.unpack_from(content, PEER_STATE.size)
-        place = PEER_STATE.size + STREET.size
+        *origin, looks, moves, _, _, self.ride, self.seat, _, self.taken, _ = STREET.unpack_from(content, STREETS_AT)
+        place = STREETS_AT + STREET.size
         for i in range(min(looks, MOST_LOOKS)):
             look = STREET_LOOK.unpack_from(content, place + i * STREET_LOOK.size)
             self.looks[look[0]] = look
@@ -129,6 +132,11 @@ class Street:
             move = STREET_MOVE.unpack_from(content, place + i * STREET_MOVE.size)
             self.moves[move[0]] = (now, tuple(origin[j] + move[3 + j] / 100 for j in range(3)), move)
         self.moves = {key: value for key, value in self.moves.items() if now - value[0] < 1.5}
+
+    def hear_player(self, told: tuple) -> None:
+        self.ride, self.seat, _, self.taken = told[:4]
+        self.looks.clear()
+        self.moves.clear()
 
     def known(self, kind: int) -> list[tuple[int, tuple, tuple]]:
         return [(key, place, move) for key, (_, place, move) in self.moves.items()
@@ -229,7 +237,7 @@ class Friend:
             return
         self.received[speaker], self.heard_at, self.address = number, time.monotonic(), sender
         if speaker > 1 or (speaker == 1 and not self.is_host):  # another guest, passed on by the host
-            if len(content) == GUEST_SIZE:
+            if len(content) in (PLAYER_SIZE, STREET_SIZE):
                 self.others[speaker] = PEER_STATE.unpack_from(content)
             return
         self.their_clock, self.player = sent_at, own
@@ -237,12 +245,13 @@ class Friend:
         if kind == BYE:
             print("\nThe other one said goodbye.")
             self.leave()
-        elif len(content) == (GUEST_SIZE if self.is_host else HOST_SIZE):
+        elif len(content) in (PLAYER_SIZE, STREET_SIZE):
             self.theirs = PEER_STATE.unpack_from(content)
-            if self.is_host:
-                self.told = GUEST_END.unpack_from(content, PEER_STATE.size)
-            else:
+            if len(content) == STREET_SIZE:
                 self.street.read(content)
+            else:  # the streets are those of somebody else
+                self.told = GUEST_END.unpack_from(content, PEER_STATE.size)
+                self.street.hear_player(self.told)
 
     def greet(self, kind: int, session: int, content: bytes, sender: tuple[str, int]) -> None:
         if self.is_host and kind == HELLO:
@@ -376,7 +385,8 @@ class Extras:
         place = (int(out[0] * radius * 100), int(out[1] * radius * 100), 0)
         return STREET_MOVE.pack(key, 0, NOBODY, *place, *way, heading, vehicle, -1 if vehicle else 0, 0)
 
-    def step(self, theirs: tuple, seconds: float) -> bytes:
+    def step(self, theirs: tuple, seconds: float, player: int = 0, ride: tuple[int, int] = (0, 0)) -> bytes:
+        first = player * IDS_OF_EACH
         if self.center is None or math.dist(self.center, theirs[:3]) > 60:
             self.center = theirs[:3]
         self.angle += seconds
@@ -384,15 +394,15 @@ class Extras:
         for i in range(self.cars):
             radius, speed = 14.0 + 4 * i, 8.0
             angle = self.angle * speed / radius + i
-            looks.append(STREET_LOOK.pack(1 + i, VEHICLE, 0, 0, 0, 0, self.car))
-            moves.append(self.move(1 + i, angle, radius, speed))
+            looks.append(STREET_LOOK.pack(first + 1 + i, VEHICLE, 0, 0, 0, 0, self.car))
+            moves.append(self.move(first + 1 + i, angle, radius, speed))
         for i in range(self.people):
             radius, speed = 6.0 + i, 1.4
             model = self.PEOPLE[i % len(self.PEOPLE)]
-            looks.append(STREET_LOOK.pack(101 + i, PERSON, 0, 0, 0, 0, model))
-            moves.append(self.move(101 + i, self.angle * speed / radius + 2 * i, radius, speed))
+            looks.append(STREET_LOOK.pack(first + 101 + i, PERSON, 0, 0, 0, 0, model))
+            moves.append(self.move(first + 101 + i, self.angle * speed / radius + 2 * i, radius, speed))
         looks, moves = looks[:MOST_LOOKS], moves[:MOST_MOVES]
-        head = STREET.pack(*self.center, len(looks), len(moves), len(moves), 0, 0, 0, 0, 0, 0)
+        head = STREET.pack(*self.center, len(looks), len(moves), len(moves), 0, *ride, 0, 0, 0)
         return (head + b"".join(looks).ljust(MOST_LOOKS * STREET_LOOK.size, b"\0")
                 + b"".join(moves).ljust(MOST_MOVES * STREET_MOVE.size, b"\0"))
 
@@ -490,8 +500,8 @@ def main() -> None:
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
     parser.add_argument("--waypoint", action="store_true", help="set one on the map")
     parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
-    parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host: how many walk around")
-    parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host: how many drive around")
+    parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host or --drives: how many walk around")
+    parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host or --drives: how many drive around")
     parser.add_argument("--car", type=lambda text: int(text, 0), default=0, help="their model, as a number")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--game", default="01.003.001")
@@ -532,9 +542,9 @@ def main() -> None:
                     for player, walk in walkers:
                         content = walk.step(friend.theirs, each, 1 if args.host else 0) if friend.theirs else b""
                         if content and player == 0:
-                            content += extras.step(friend.theirs, each)
+                            content += bytes(OWN_PLACE.size) + extras.step(friend.theirs, each)
                         elif content:
-                            harm, ride, vehicle = {}, (0, 0), b""
+                            harm, ride, vehicle, streets = {}, (0, 0), b"", b""
                             if walk is walks[0]:
                                 harm = hurt.step(friend.street, friend.theirs[:3], each) if args.hurts else {}
                                 if args.rides and friend.street.ride and friend.street.seat == -1:
@@ -546,7 +556,9 @@ def main() -> None:
                                     where, way, front = drive.step(friend, each)
                                     vehicle = drive.vehicle(way)
                                     content = walk.pack(friend.theirs, where, way, front, ALIVE | RIDING)
-                            content += guest_end(harm, ride, vehicle)
+                                    if friend.street.ride == ride[0]:
+                                        streets = extras.step(friend.theirs, each, friend.player, ride)
+                            content += vehicle[:OWN_PLACE.size] + streets if streets else guest_end(harm, ride, vehicle)
                         friend.tell(content, friend.player if player is None else player)
                     if friend.theirs and is_telling:
                         show(friend, walkers)

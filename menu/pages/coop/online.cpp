@@ -6,6 +6,7 @@
 #include "coop/disguise.hpp"
 #include "coop/friend.hpp"
 #include "coop/garage.hpp"
+#include "coop/lead.hpp"
 #include "coop/loot.hpp"
 #include "coop/marks.hpp"
 #include "coop/outfits.hpp"
@@ -13,6 +14,7 @@
 #include "coop/peer.hpp"
 #include "coop/shepherd.hpp"
 #include "coop/street.hpp"
+#include "misc/mission_list.hpp"
 #include "ol/world.hpp"
 
 using namespace ol;
@@ -42,10 +44,15 @@ Friend friends[mostPlayers]; /* by their number in the link; that of this consol
 uint16_t harmDone[mostPlayers]; /* to each of them so far, as in PeerState */
 Person shielded; /* the player, whom those who stand for the friends cannot hurt */
 uint32_t shieldedAt; /* the frame in which the game was last told */
-Shepherd shepherd;   /* on the console of the host */
-Crowd crowd;         /* on the consoles of the guests */
-uint32_t streetNumber; /* of the last message with the streets */
-Ride rides[mostPlayers];
+Lead lead;           /* whose streets are here */
+Shepherd shepherd;   /* while others have those of this console */
+Crowd crowd;         /* while they are those of another one */
+uint32_t streetNumbers[mostPlayers]; /* of the last message with the streets, from each player */
+Ride rides[mostPlayers];             /* also that of the player here */
+bool isOnMission;                    /* the host, on their own console */
+float vehicleToldFor;                /* seconds since the others know the parts of the own vehicle */
+uint16_t vehicleTold;                /* its number */
+uint32_t vehicleToldTo;              /* a bit for each player */
 uint16_t taken[mostPlayers]; /* the id of a vehicle that each player drives away with, or 0 */
 float ownTakenFor;           /* seconds since somebody drove away with the one of this player */
 Garage garage;
@@ -158,11 +165,14 @@ void leaveFriends() {
     chase.forget();
     marks.hideFriends();
     marks.stopSharing();
-    streetNumber = 0;
+    lead.forget();
+    isOnMission = false;
+    vehicleToldFor = 0.0F;
     ownTakenFor = 0.0F;
     for (int32_t i = 0; i < mostPlayers; i++) {
         rides[i] = {};
         taken[i] = 0;
+        streetNumbers[i] = 0;
         loot.leave(i);
     }
     for (Friend &each : friends) {
@@ -334,7 +344,7 @@ void followTimeOfHost() {
     }
 }
 
-const Street *street; /* what the host said about it since the last frame, or nullptr */
+const Street *street; /* what whoever makes them said since the last frame, or nullptr */
 
 /* What happens to the friends is told by themselves. */
 void tellAboutHost(bool isConnected) {
@@ -353,9 +363,51 @@ Ride ownRide(const Player &player) {
     const Vehicle riding = player.vehicle();
     uint16_t id = garage.idOf(riding);
     if (id == 0) {
-        id = role == LinkRole::Host ? shepherd.idOf(riding) : crowd.idOf(riding);
+        id = shepherd.idOf(riding);
+    }
+    if (id == 0) {
+        id = crowd.idOf(riding);
     }
     return id != 0 ? Ride{.vehicle = id, .seat = seatOf(player), .unused = 0} : Ride{};
+}
+
+/* The mission is only looked for now and then, as that takes a while. */
+void lookForMission() {
+    constexpr uint32_t each = 60; /* frames */
+    if (role == LinkRole::Host && frameNumber() % each == 0 && areKnown(needs<missionNeeds>)) {
+        const bool was = isOnMission;
+        isOnMission = isAnyMissionRunning();
+        if (isOnMission != was) {
+            log(isOnMission ? "[street] a mission: the host makes the streets of all" : "[street] no mission any more");
+        }
+    }
+}
+
+bool isHostOnMission() {
+    return role == LinkRole::Host ? isOnMission : friends[0].isKnown() && friends[0].state().is(PeerState::OnMission);
+}
+
+bool isOwnLead() {
+    return lead.leader() == ownPlayer();
+}
+
+/* The host always tells, as nobody else would for those on foot. */
+bool hasFollowers() {
+    return role == LinkRole::Host || isFollowed(ownPlayer(), rides, isHostOnMission());
+}
+
+/* The parts of the own vehicle do not fit beside the streets, so everybody has to know them before. */
+bool isVehicleTold() {
+    constexpr float longEnough = 1.0F; /* seconds */
+    uint32_t players = 0;
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        players |= isPlayerHere(i) ? 1U << static_cast<uint32_t>(i) : 0U;
+    }
+    const bool isNew = (players & ~vehicleToldTo) != 0 || vehicleTold != garage.ownNumber();
+    vehicleToldTo = players;
+    vehicleTold = garage.ownNumber();
+    vehicleToldFor = isNew ? 0.0F : vehicleToldFor + frameSeconds();
+    return role == LinkRole::Host || vehicleToldFor >= longEnough;
 }
 
 void sendOwnState() {
@@ -379,19 +431,31 @@ void sendOwnState() {
         state.stars = static_cast<uint8_t>(player.wantedLevel());
     }
     state.waypoint = marks.waypoint();
-    if (role == LinkRole::Host) {
-        static HostMessage message;
+    lookForMission();
+    if (isOnMission) {
+        state.flags |= PeerState::OnMission;
+    }
+    const Ride ride = ownRide(player);
+    if (const int32_t own = ownPlayer(); own >= 0 && own < mostPlayers) {
+        rides[own] = ride;
+    }
+    static OwnVehicle vehicle;
+    garage.write(vehicle);
+    const bool isTold = isVehicleTold();
+    if (isOwnLead() && hasFollowers() && isTold) {
+        static StreetMessage message;
         message.player = state;
+        message.vehicle = vehicle;
         shepherd.write(message.street);
-        message.street.ride = ownRide(player);
+        message.street.ride = ride;
         message.street.taken = garage.taken();
         sendToPlayers(message);
     } else {
-        GuestMessage message = {};
+        PlayerMessage message = {};
         message.player = state;
         crowd.write(message);
-        garage.write(message.vehicle);
-        message.ride = ownRide(player);
+        message.vehicle = vehicle;
+        message.ride = ride;
         if (garage.taken() != 0) {
             message.taken = garage.taken();
         }
@@ -408,35 +472,47 @@ List<const Person> playersHere() {
     return players;
 }
 
-/* Returns what the player said last, or nullptr. The host also speaks of the streets, and the guests of what they did
- * there. */
-const PeerState *readPlayer(int32_t player) {
-    if (player == 0) {
-        static HostMessage message;
-        const uint32_t number = isPlayerHere(player) ? readFromPlayer(player, message) : 0;
-        if (number == 0) {
-            return nullptr;
-        }
-        if (role == LinkRole::Guest && number != streetNumber && message.street.makesSense() &&
-            message.player.makesSense()) {
-            streetNumber = number;
-            rides[player] = message.street.ride;
-            taken[player] = message.street.taken;
-            street = &message.street;
-        }
-        return &message.player;
-    }
-    static GuestMessage message;
-    if (!isPlayerHere(player) || readFromPlayer(player, message) == 0) {
+/* Whoever makes the streets speaks of them too. */
+const PeerState *readLeader(int32_t player) {
+    static StreetMessage message;
+    static Street newest; /* the message of the next player takes the place of this one */
+    const uint32_t number = readFromPlayer(player, message);
+    if (number == 0) {
         return nullptr;
+    }
+    if (message.street.makesSense() && message.player.makesSense()) {
+        rides[player] = message.street.ride;
+        taken[player] = message.street.taken;
+        if (player != 0) {
+            garage.hearPlace(player, message.vehicle, message.player.place());
+        }
+        if (player == lead.leader() && number != streetNumbers[player]) {
+            newest = message.street;
+            street = &newest;
+        }
+        streetNumbers[player] = number;
+    }
+    return &message.player;
+}
+
+/* Returns what the player said last, or nullptr. */
+const PeerState *readPlayer(int32_t player) {
+    static PlayerMessage message;
+    if (!isPlayerHere(player) || player == ownPlayer()) {
+        return nullptr;
+    }
+    if (readFromPlayer(player, message) == 0) {
+        return readLeader(player);
     }
     if (!message.player.makesSense()) {
         return nullptr;
     }
     rides[player] = message.ride;
     taken[player] = message.taken;
-    garage.hear(player, message.vehicle, message.player.place());
-    if (role == LinkRole::Host && friends[player].isKnown()) {
+    if (player != 0) {
+        garage.hear(player, message.vehicle, message.player.place());
+    }
+    if (friends[player].isKnown()) {
         shepherd.takeHarm(player, message.harm, friends[player].person());
     }
     return &message.player;
@@ -446,7 +522,8 @@ Vehicle vehicleOf(uint16_t id) {
     if (id >= firstOwnVehicle) {
         return garage.vehicle(id);
     }
-    return role == LinkRole::Host ? shepherd.vehicle(id) : crowd.vehicle(id);
+    const Vehicle shared = shepherd.vehicle(id);
+    return shared ? shared : crowd.vehicle(id);
 }
 
 Company companyOf(int32_t player) {
@@ -456,7 +533,7 @@ Company companyOf(int32_t player) {
 
 /* Whoever takes the wheel decides where a vehicle is. The others stay in their seats meanwhile. */
 void handOver() {
-    constexpr float longEnough = 2.0F; /* seconds */
+    constexpr float longEnough = 3.0F; /* seconds: the streets may have to become those of the host first */
     const auto ownId = static_cast<uint16_t>(firstOwnVehicle + ownPlayer());
     bool isOwnTaken = false;
     for (int32_t player = 0; player < mostPlayers; player++) {
@@ -464,8 +541,8 @@ void handOver() {
         if (!vehicle || player == ownPlayer()) {
             continue;
         }
-        if (role == LinkRole::Host && taken[player] < firstOwnVehicle) {
-            if (garage.adopt(player, vehicle)) {
+        if (taken[player] < firstOwnVehicle) {
+            if (player != 0 && shepherd.vehicle(taken[player]) && garage.adopt(player, vehicle)) {
                 shepherd.giveAway(taken[player]);
             }
         } else if (role == LinkRole::Guest && taken[player] == ownId) {
@@ -529,14 +606,12 @@ void sharePolice() {
     if (!sharesPolice || !areKnown(needs<Chase::needs>) || isInCutscene()) {
         return;
     }
-    if (role == LinkRole::Host) {
-        chase.report(shepherd.takeCrimes());
-    }
+    chase.report(shepherd.takeCrimes());
     int32_t stars[mostPlayers];
     for (int32_t i = 0; i < mostPlayers; i++) {
         stars[i] = isBeside(i) ? friends[i].state().stars : -1;
     }
-    chase.update(stars, role == LinkRole::Guest && crowd.isShown());
+    chase.update(stars, crowd.isShown() ? lead.leader() : -1);
 }
 
 void updateMap() {
@@ -558,19 +633,34 @@ void updateMap() {
     }
 }
 
+/* The others have those of this console. */
+void shareStreets() {
+    if (!hasFollowers() || !areKnown(needs<Shepherd::needs>)) {
+        shepherd.forget();
+        return;
+    }
+    Vehicle theirs[mostPlayers];
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        theirs[i] = garage.vehicle(static_cast<uint16_t>(firstOwnVehicle + i));
+    }
+    shepherd.update(playersHere(), theirs);
+}
+
 void updateStreets() {
-    if (role == LinkRole::Host) {
-        if (areKnown(needs<Shepherd::needs>)) {
-            Vehicle theirs[mostPlayers];
-            for (int32_t i = 0; i < mostPlayers; i++) {
-                theirs[i] = garage.vehicle(static_cast<uint16_t>(firstOwnVehicle + i));
-            }
-            shepherd.update(playersHere(), theirs);
-        }
-    } else if (!hasStreetsOfHost || !areKnown(needs<Crowd::needs>)) {
-        crowd.leave();
+    /* Whoever made them has to hear first that the player drives away with one of the vehicles. */
+    if (!crowd.isTaking() || leaderOf(ownPlayer(), rides, isHostOnMission()) != ownPlayer()) {
+        lead.update(leaderOf(ownPlayer(), rides, isHostOnMission()));
+    }
+    if (isOwnLead()) {
+        crowd.release();
+        shareStreets();
     } else {
-        crowd.update(street, playersHere());
+        shepherd.forget();
+        if (hasStreetsOfHost && areKnown(needs<Crowd::needs>)) {
+            crowd.update(street, playersHere());
+        } else {
+            crowd.leave();
+        }
     }
     street = nullptr;
 }
@@ -598,7 +688,7 @@ void update() {
         if (!isPlayerHere(player)) {
             garage.leave(player);
             loot.leave(player);
-            rides[player] = {};
+            rides[player] = player == ownPlayer() ? rides[player] : Ride();
             taken[player] = 0;
         } else if (newest && each.isKnown() && ownPlayer() >= 0 && ownPlayer() < mostPlayers) {
             loot.hear(player, each.state().given[ownPlayer()]);
@@ -792,7 +882,12 @@ const Feature onlineFeature = {
             }
             ownTakenFor = 0.0F;
             street = nullptr;
-            streetNumber = 0;
+            for (uint32_t &number : streetNumbers) {
+                number = 0;
+            }
+            lead.forget();
+            isOnMission = false;
+            vehicleToldFor = 0.0F;
             for (uint16_t &each : harmDone) {
                 each = 0;
             }

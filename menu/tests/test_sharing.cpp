@@ -181,7 +181,7 @@ void startChase() {
 void chaseFrames(int32_t count, List<const int32_t> stars, bool followsHost = false) {
     for (int32_t i = 0; i < count; i++) {
         test::frame();
-        chase.update(stars, followsHost);
+        chase.update(stars, followsHost ? 0 : -1);
         if (Set::count > 0) {
             Wanted::result = Set::args[2].u;
         }

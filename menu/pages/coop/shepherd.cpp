@@ -144,6 +144,13 @@ void Shepherd::choose(EntityKind kind, List<Shared> places, List<Candidate> best
     }
 }
 
+void Shepherd::takeNextId() {
+    const int32_t own = ownPlayer();
+    const int32_t before = own > 0 && own < mostPlayers ? own * idsOfEach : 0; /* those of the players before */
+    const bool isOneOfOwn = lastId_ > before && lastId_ < before + idsOfEach - 1;
+    lastId_ = static_cast<uint16_t>(isOneOfOwn ? lastId_ + 1 : before + 1);
+}
+
 void Shepherd::take(uintptr_t object, EntityKind kind, List<Shared> places) {
     for (Shared &shared : places) {
         if (shared.look.id != 0) {
@@ -153,7 +160,7 @@ void Shepherd::take(uintptr_t object, EntityKind kind, List<Shared> places) {
         if (!entity.handle() || entity.kind() != kind) {
             return;
         }
-        lastId_ = lastId_ >= firstOwnVehicle - 1 ? 1 : lastId_ + 1;
+        takeNextId();
         shared = {};
         shared.entity = entity;
         shared.isWanted = true;

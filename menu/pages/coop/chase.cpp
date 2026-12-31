@@ -2,7 +2,7 @@
 
 using namespace ol;
 
-void Chase::update(List<const int32_t> stars, bool followsHost) {
+void Chase::update(List<const int32_t> stars, int32_t leader) {
     constexpr float untilTold = 3.0F; /* seconds, in which the host hears of it and gets as many */
     const Player player = Player::current();
     if (!player || !player.isAlive() || Player::isTeleporting()) {
@@ -34,15 +34,16 @@ void Chase::update(List<const int32_t> stars, bool followsHost) {
         }
         before_[i] = stars[i] > 0 ? stars[i] : 0;
     }
-    if (followsHost && wait_ <= 0.0F && stars[0] >= 0) {
-        wanted = stars[0];
+    const bool isLed = leader >= 0 && leader < stars.size();
+    if (isLed && wait_ <= 0.0F && stars[leader] >= 0) {
+        wanted = stars[leader];
     }
     if (wanted == now) {
         return;
     }
     player.setWantedLevel(wanted);
     own_ = wanted;
-    wait_ = followsHost ? untilTold : wait_; /* the game needs a moment for it */
+    wait_ = isLed ? untilTold : wait_; /* the game needs a moment for it */
     char line[64];
     log(TextWriter(line).append("[police] stars like the others: ", wanted).text());
 }

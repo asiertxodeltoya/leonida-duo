@@ -10,6 +10,9 @@ class Garage {
     /* What another player said about theirs, and where that player is. */
     void hear(int32_t player, const OwnVehicle &theirs, const ol::Vec3 &place);
 
+    /* The same without the parts, which stay as they were said before. */
+    void hearPlace(int32_t player, const OwnVehiclePlace &theirs, const ol::Vec3 &place);
+
     /* Call it in every frame. `isGuest` is whether this player's vehicle has to be told, and `isOfStreet` whether the
      * one they drive is among those of the host. */
     void update(bool isGuest, bool isOfStreet);
@@ -23,6 +26,9 @@ class Garage {
     void removeOwn(); /* may take another try, while the player is still in it */
 
     void write(OwnVehicle &own) const;
+
+    /* Another one for each vehicle that this player drives. */
+    [[nodiscard]] uint16_t ownNumber() const { return number_; }
 
     /* The id of one that this player drives away with, or 0. */
     [[nodiscard]] uint16_t taken() const { return taken_; }
@@ -57,6 +63,7 @@ class Garage {
         uint16_t refused = 0; /* the number of one that did not load, or that is this player's now */
     };
 
+    void place(int32_t player, const ol::Vec3 &center);
     void chooseOwn(bool isOfStreet);
     void show(int32_t player);
     void make(int32_t player);

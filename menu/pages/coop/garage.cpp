@@ -34,10 +34,22 @@ uint16_t Garage::idOf(const Vehicle &vehicle) const {
 }
 
 void Garage::hear(int32_t player, const OwnVehicle &theirs, const Vec3 &place) {
+    places_[player].told = theirs;
+    this->place(player, place);
+}
+
+void Garage::hearPlace(int32_t player, const OwnVehiclePlace &theirs, const Vec3 &place) {
+    OwnVehicle &told = places_[player].told;
+    const uint8_t partCount = told.number == theirs.number ? told.partCount : 0;
+    static_cast<OwnVehiclePlace &>(told) = theirs;
+    told.partCount = partCount;
+    this->place(player, place);
+}
+
+void Garage::place(int32_t player, const Vec3 &center) {
     Place &their = places_[player];
-    their.told = theirs;
-    const Vec3 now = place + unpackVector(theirs.place);
-    const Vec3 way = unpackVector(theirs.way);
+    const Vec3 now = center + unpackVector(their.told.place);
+    const Vec3 way = unpackVector(their.told.way);
     if ((now - their.place).lengthSquared() > 0.0F || (way - their.way).lengthSquared() > 0.0F) {
         their.age = 0.0F;
         their.isNews = true;

@@ -1,6 +1,7 @@
 #include "coop/crowd.hpp"
 
 #include "coop/companion.hpp"
+#include "misc/other_vehicles.hpp"
 
 using namespace ol;
 
@@ -339,6 +340,72 @@ void Crowd::remove(Extra &extra) {
     extra = {};
 }
 
+/* Not by the player here, but by one of them. */
+bool Crowd::isDriven(const Vehicle &vehicle) const {
+    for (const Extra &extra : extras_) {
+        if (extra.look.kind != StreetLook::Person || !extra.entity) {
+            continue;
+        }
+        const Person person(extra.entity.handle());
+        if (person.isAlive() && person.vehicle() == vehicle && seatOf(person) == seats::driver) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A vehicle without a driver would stand in the way. */
+bool Crowd::canStay(const Extra &extra) const {
+    if (!extra.entity) {
+        return false;
+    }
+    if (extra.look.kind == StreetLook::Vehicle) {
+        return isDriven(Vehicle(extra.entity.handle()));
+    }
+    const Vehicle riding = Person(extra.entity.handle()).vehicle();
+    return !riding || isDriven(riding);
+}
+
+void Crowd::setFree(Extra &extra) {
+    endFade(extra);
+    if (extra.look.kind == StreetLook::Vehicle) {
+        const Vehicle vehicle(extra.entity.handle());
+        vehicle.setInvincible(false);
+        vehicle.letEngineStop();
+        vehicle.letGo();
+        return;
+    }
+    const Person person(extra.entity.handle());
+    menu::natives::pedIgnoreEvents.call(person, false);
+    menu::natives::entityOnlyHurtByPlayer.call(person, false, 0);
+    if (person.isAlive()) {
+        const Vehicle riding = person.vehicle();
+        if (!riding) {
+            constexpr float anyDirection = -1000.0F;
+            menu::natives::pedWander.call(person, anyDirection, 0);
+        } else if (seatOf(person) == seats::driver) {
+            menu::natives::pedDriveAround.call(person, riding, traffic::driveSpeed, traffic::driveStyle, 0);
+        }
+    }
+    person.letGo();
+}
+
+/* The game does not take them for its own, so clearStreet does not find them. */
+void Crowd::removeLeft() {
+    const Player player = Player::current();
+    for (Entity &left : left_) {
+        if (left && left.kind() == EntityKind::Vehicle) {
+            const Vehicle vehicle(left.handle());
+            if (vehicle != player.vehicle() && vehicle != player.lastVehicle()) {
+                vehicle.remove();
+            }
+        } else if (left) {
+            left.remove();
+        }
+        left = {};
+    }
+}
+
 /* --- What they do ----------------------------------------------------------------------------- */
 
 void Crowd::drive(Extra &extra) {
@@ -488,6 +555,7 @@ void Crowd::update(const Street *news, List<const Person> players) {
     if (!isShown_) {
         isShown_ = true;
         sinceShown_ = 0.0F;
+        removeLeft();
         log("[street] the streets are those of the host now");
     }
     empty();
@@ -521,13 +589,13 @@ void Crowd::update(const Street *news, List<const Person> players) {
     tellCount();
 }
 
-void Crowd::write(GuestMessage &message) const {
+void Crowd::write(PlayerMessage &message) const {
     message.taken = taken_;
     int32_t size = 0;
     for (int32_t i = 0; i < most; i++) {
         /* From another one on each time, as there may be more than fit. */
         const Extra &extra = extras_[(frameNumber() + static_cast<uint32_t>(i)) % most];
-        if (extra.harm != 0 && size < GuestMessage::mostHarm) {
+        if (extra.harm != 0 && size < PlayerMessage::mostHarm) {
             message.harm[size++] = {.id = extra.move.id, .harm = extra.harm};
         }
     }
@@ -540,6 +608,36 @@ uint16_t Crowd::idOf(const Vehicle &vehicle) const {
         }
     }
     return 0;
+}
+
+void Crowd::release() {
+    if (!isShown_) {
+        return;
+    }
+    if (!areKnown(::needs<menu::natives::pedWander, menu::natives::pedDriveAround>)) {
+        leave();
+        return;
+    }
+    static Entity staying[most];
+    int32_t size = 0;
+    for (int32_t i = 0; i < most; i++) {
+        staying[i] = {};
+    }
+    bool stays[most];
+    for (int32_t i = 0; i < most; i++) {
+        stays[i] = canStay(extras_[i]); /* before anybody is gone */
+    }
+    for (int32_t i = 0; i < most; i++) {
+        if (stays[i]) {
+            staying[size++] = extras_[i].entity;
+            setFree(extras_[i]);
+            extras_[i] = {};
+        }
+    }
+    leave(); /* the others go */
+    for (int32_t i = 0; i < size; i++) {
+        left_[i] = staying[i];
+    }
 }
 
 void Crowd::leave() {
@@ -563,6 +661,9 @@ void Crowd::leave() {
 void Crowd::forget() {
     for (Extra &extra : extras_) {
         extra = {};
+    }
+    for (Entity &left : left_) {
+        left = {};
     }
     askedPerson = 0; /* whoever comes now is not wanted any more */
     askedVehicle = 0;

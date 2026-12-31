@@ -5,7 +5,8 @@
 #include "coop/mirror.hpp"
 #include "coop/shepherd.hpp"
 
-/* On the console of a guest: the people and vehicles on the streets of the host, in place of its own ones. */
+/* The people and vehicles on the streets of another console, in place of the own ones. That console is called the host
+ * here, as it mostly is. */
 class Crowd {
   public:
     /* Call it in every frame. `news` is what the host said since the last one, or nullptr. `players` are those who
@@ -14,6 +15,10 @@ class Crowd {
 
     /* Takes all of them out of the world, and gives the streets back to the game. */
     void leave();
+
+    /* Gives the streets back too, but whoever is on them stays and goes on by themselves, so that a player who takes
+     * the wheel does not see them vanish. */
+    void release();
 
     /* Without touching anybody, for when the game has removed everything. */
     void forget();
@@ -26,10 +31,13 @@ class Crowd {
     [[nodiscard]] uint16_t idOf(const ol::Vehicle &vehicle) const;
 
     /* What this player did to them, for the host. */
-    void write(GuestMessage &message) const;
+    void write(PlayerMessage &message) const;
 
     /* One of the vehicles, or an empty one. */
     [[nodiscard]] ol::Vehicle vehicle(uint16_t id) const;
+
+    /* Whether the player drives away with a vehicle, and the host has not understood it yet. */
+    [[nodiscard]] bool isTaking() const { return taken_ != 0; }
 
     /* Whether the streets are those of the host now. */
     [[nodiscard]] bool isShown() const { return isShown_; }
@@ -73,6 +81,10 @@ class Crowd {
     void empty();
     void clearStreet(ol::EntityKind kind);
     void remove(Extra &extra);
+    [[nodiscard]] bool isDriven(const ol::Vehicle &vehicle) const;
+    [[nodiscard]] bool canStay(const Extra &extra) const;
+    void setFree(Extra &extra);
+    void removeLeft();
     void makeNext();
     void loadAhead();
     [[nodiscard]] bool isMissing(const Extra &extra) const;
@@ -95,6 +107,7 @@ class Crowd {
     static constexpr int32_t mostAhead = 4;
 
     Extra extras_[most];
+    ol::Entity left_[most];              /* those who stayed when the streets became the own ones again */
     uint64_t refused_[mostRefused] = {}; /* models that did not load */
     int32_t nextRefused_ = 0;
     uint64_t ahead_[mostAhead] = {}; /* models of vehicles that load before their turn, or 0 */

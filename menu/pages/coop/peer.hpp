@@ -8,9 +8,10 @@
 struct PeerState {
     enum Flags : uint32_t {
         Alive = 1U << 0U,
-        Riding = 1U << 1U, /* in or on a vehicle */
-        Away = 1U << 2U,   /* in a cutscene, or on the way to another place */
-        Fighting = 1U << 3U, /* with their hands */
+        Riding = 1U << 1U,    /* in or on a vehicle */
+        Away = 1U << 2U,      /* in a cutscene, or on the way to another place */
+        Fighting = 1U << 3U,  /* with their hands */
+        OnMission = 1U << 4U, /* only said by the host */
     };
 
     float position[3];

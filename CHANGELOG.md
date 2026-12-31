@@ -4,6 +4,52 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.10.0
+
+The work of jorcer05, on top of 0.9.2. All consoles need this version, as the messages changed.
+
+**What:** whoever drives makes the traffic, and not always the host.
+
+- Whoever drives sees the streets of their own game, so no car comes late and pops up in front of them.
+- Those who ride along see copies of the streets of the driver. Also the host, when they are a passenger of a guest.
+- Everybody on foot sees what the host sees, as before. That is the streets of the driver while the host rides along.
+- During a mission of the host, all see the streets of the host, also a driver: only that game has the people of the
+  mission.
+
+**Why:** with 0.9.2 the player who drives saw no difference on the screen: "the same or worse". Cars still pop up, and
+textures load slowly. The host was a passenger in all of these tries, and new cars were first told at 62 m (median), as
+the game makes them for the place and the view of the host. Sending them sooner cannot change that.
+
+**How:**
+
+- `lead` (new) says whose streets each player has, from who sits where. Every console works it out by itself. It has to
+  be so for half a second before it changes.
+- `HostMessage` is `StreetMessage` now, and `GuestMessage` is `PlayerMessage`. Whoever others follow sends the first
+  one, and all others the second one, also the host.
+- `StreetMessage` has the place of the own vehicle too. So it has 31 moves instead of 32, and is 1024 bytes, which is all
+  there is room for. The parts of the vehicle do not fit: the driver says them for a second before, and again when they
+  change the vehicle or somebody joins.
+- The ids of people and vehicles are different ones for each player.
+- `Crowd::release`: when a player takes the wheel, the copies around them stay and drive on by themselves, instead of
+  all vanishing at once. They go when the player has the streets of somebody else again.
+- The police of a passenger follow those of the driver.
+- `coop_friend.py --drives` makes the streets too, once the player is in the car: try it with `--cars 2 --people 3`.
+
+**Tests:** four in `test_lead.cpp` and four in `test_streets.cpp` are new. `theHostRidesWithAGuest` changed, as the host
+does not tell about the streets there any more. All of `make test`, `texts-check` and `number-types` pass.
+
+**Console:** not tried yet, on none. Look at:
+
+- cars ahead while a guest drives with the host beside them, and whether textures load quicker
+- the moment in which somebody takes the wheel or gets out: some cars change then
+- `[street] now made by player` in the log, and `[street] a mission`, which must not come without a mission
+
+**Open:**
+
+- Two players who drive two cars have different traffic, so one may see the other drive through a car.
+- A car that the host left does not stay visible for the others while a guest drives the host around.
+- Passengers still see cars pop up.
+
 ## 0.9.2
 
 The work of jorcer05, pull request 3, on top of 0.9.1.

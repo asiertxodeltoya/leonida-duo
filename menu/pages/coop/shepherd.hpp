@@ -5,14 +5,15 @@
 /* Where somebody sits, who is in a vehicle. */
 int8_t seatOf(const ol::Person &person);
 
-/* On the console of the host: chooses who and what is on the streets around the player, and tells the others. */
+/* On the console that makes the streets: chooses who and what is on the streets around the player, and tells the
+ * others. */
 class Shepherd {
   public:
     static constexpr int32_t mostPeople = 64;
     static constexpr int32_t mostVehicles = 24;
 
     /* Call it in every frame. `players` are those who stand for each player here, also the one of this console, and
-     * `theirs` the vehicles of the guests, who tell about them by themselves. */
+     * `theirs` the own vehicles of the guests, who tell about them by themselves. */
     void update(ol::List<const ol::Person> players, ol::List<const ol::Vehicle> theirs);
 
     /* The next part of all, for a message. */
@@ -62,6 +63,7 @@ class Shepherd {
     };
 
     void choose(ol::EntityKind kind, ol::List<Shared> places, ol::List<Candidate> best);
+    void takeNextId();
     void take(uintptr_t object, ol::EntityKind kind, ol::List<Shared> places);
     void examine(Shared &shared);
     void upset(const Shared &victim, const ol::Person &guest);
