@@ -53,8 +53,8 @@ pass: 1128 of the menu, 722 of the base, 193 of the loader, 20 of the hidden par
 docs and the number types. The connection between simulated consoles works as before.
 
 **A clue for the open one:** with 0.7.2, a pretend friend heard another model or outfit from the guest 10 times in 30
-seconds, a few seconds apart. Each of them makes somebody new here. That fits a player who goes through the lists on the
-page "Online", where each row that they pass is worn at once. It may help to wait until a choice stays for a second.
+seconds, a few seconds apart. Each of them makes somebody new here, and the friend is gone until it has loaded. That
+fits a player who tries one after another on the page "Online". It explains those lines only while somebody does that.
 
 ## 0.9.0
 
