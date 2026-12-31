@@ -36,4 +36,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The cars of the host move in jerks for a guest | 0.7.2 | jorcer05, see 0.8.1 |
 | The cars of friends and of the host still shake a little | 0.8.1 | jorcer05, see 0.9.1 |
 | Getting in pushes the driver away, and passengers fall out of moving cars | 0.8.1 | jorcer05, see 0.9.1 |
-| A friend vanishes now and then, and is made again and again | 0.7.2 | free: see the clue in 0.9.1, and the log tells more now |
+| A friend vanishes for a moment when they choose another look | 0.7.2 | free: the log of 0.9.1 says that this is why |
+| New cars of the host pop up in front of a guest | 0.9.1 | jorcer05, on the branch `cars-sooner` |
+| Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |

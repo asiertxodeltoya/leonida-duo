@@ -13,6 +13,25 @@ constexpr float ofMission = 60.0F; /* metres that they count as nearer */
 constexpr float atTheWheel = 2.0F * farthest; /* before all others, or their vehicle would drive without anybody */
 constexpr float notWanted = 1.0e9F;
 
+bool hasMove(const Street &part, uint16_t id) {
+    for (int32_t i = 0; i < part.moveCount; i++) {
+        if (part.moves[i].id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Among the first ones. */
+bool hasLook(const Street &part, int32_t count, uint16_t id) {
+    for (int32_t i = 0; i < count; i++) {
+        if (part.looks[i].id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 int8_t seatOf(const Person &person) {
@@ -33,6 +52,7 @@ void Shepherd::forget() {
     nextMove_ = 0;
     nextLook_ = 0;
     untilCount_ = 0.0F;
+    isPeoplesTurn_ = false;
     untilPart_ = 0.0F;
     crimes_ = 0;
     told_ = 0;
@@ -182,7 +202,7 @@ int32_t Shepherd::count() const {
 }
 
 void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
-    constexpr float eachCount = 0.5F;
+    constexpr float eachCount = 0.125F; /* seconds: the vehicles, and then the people */
     constexpr int32_t eachFrame = 6;
     static Candidate best[mostPeople];
     if (!Player::current() || Player::isTeleporting()) {
@@ -196,8 +216,12 @@ void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
     untilCount_ -= frameSeconds();
     if (untilCount_ <= 0.0F) {
         untilCount_ = eachCount;
-        choose(EntityKind::Vehicle, {shared_, mostVehicles}, {best, mostVehicles});
-        choose(EntityKind::Person, {shared_ + mostVehicles, mostPeople}, {best, mostPeople});
+        if (isPeoplesTurn_) {
+            choose(EntityKind::Person, {shared_ + mostVehicles, mostPeople}, {best, mostPeople});
+        } else {
+            choose(EntityKind::Vehicle, {shared_, mostVehicles}, {best, mostVehicles});
+        }
+        isPeoplesTurn_ = !isPeoplesTurn_;
         constexpr int32_t matters = 15;
         const int32_t now = count();
         if ((now == 0) != (told_ == 0) || now - told_ > matters || told_ - now > matters) {
@@ -246,6 +270,28 @@ void Shepherd::writeMove(StreetMove &move, const Shared &shared, const Vec3 &ori
     packVector(move.way, way);
 }
 
+/* Those that the others do not know yet come first, twice in case that a message gets lost: the vehicles, whoever is in
+ * them, and then the people on foot. Each has its place in the same part, as a look alone is of no use. */
+void Shepherd::writeNew(const Vec3 &origin) {
+    constexpr int32_t times = 2;
+    constexpr int32_t atOnce = Street::mostLooks - 1; /* one is left for the others, whose weapon may be another one */
+    constexpr int32_t ranks = 3;
+    for (int32_t step = 0; step < times * ranks; step++) {
+        for (Shared &shared : shared_) {
+            const int32_t rank = shared.look.kind == StreetLook::Vehicle ? 0 : shared.vehicle != 0 ? 1 : 2;
+            if (part_.lookCount >= atOnce) {
+                return;
+            }
+            if (isTold(shared) && shared.toldNew == step / ranks && rank == step % ranks &&
+                !hasMove(part_, shared.look.id)) {
+                shared.toldNew++;
+                writeMove(part_.moves[part_.moveCount++], shared, origin);
+                part_.looks[part_.lookCount++] = shared.look;
+            }
+        }
+    }
+}
+
 /* The loader sends slower than the frames go by, so each part stays for long enough to be sent. */
 void Shepherd::write(Street &street) {
     constexpr float eachPart = 0.04F; /* seconds */
@@ -262,17 +308,19 @@ void Shepherd::write(Street &street) {
         if (const uint16_t ridden = idOf(player.vehicle()); ridden != 0) {
             part_.ride = {.vehicle = ridden, .seat = seatOf(player), .unused = 0};
         }
+        writeNew(origin);
+        const int32_t newLooks = part_.lookCount;
         for (int32_t i = 0; i < most && part_.moveCount < Street::mostMoves; i++) {
             const Shared &shared = shared_[nextMove_];
             nextMove_ = (nextMove_ + 1) % most;
-            if (isTold(shared)) {
+            if (isTold(shared) && !hasMove(part_, shared.look.id)) {
                 writeMove(part_.moves[part_.moveCount++], shared, origin);
             }
         }
         for (int32_t i = 0; i < most && part_.lookCount < Street::mostLooks; i++) {
             const Shared &shared = shared_[nextLook_];
             nextLook_ = (nextLook_ + 1) % most;
-            if (isTold(shared)) {
+            if (isTold(shared) && !hasLook(part_, newLooks, shared.look.id)) {
                 part_.looks[part_.lookCount++] = shared.look;
             }
         }
