@@ -15,6 +15,7 @@
 #include "core/spawn_abi.hpp"
 #include "ol/ol.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 
@@ -645,6 +646,25 @@ TEST(aCrowdedStreetFitsInTurns) {
     static_cast<void>(hired);
 }
 
+/* With 30 frames per second too, there are 25 parts in each one. */
+TEST(slowFramesDoNotHoldTheStreetsUp) {
+    startHost();
+    test::put(natives::frameTime, +[](NativeContext *context) { context->result[0].f = 1.0F / 30.0F; });
+    for (int32_t i = 0; i < 64; i++) {
+        putPerson(5.0F + static_cast<float>(i));
+    }
+    hostFrames(30);
+    int32_t parts = 0;
+    uint16_t first = 0;
+    for (int32_t i = 0; i < 60; i++) {
+        const uint16_t now = hostFrames(1).last.moves[0].id;
+        parts += now != first ? 1 : 0;
+        first = now;
+    }
+    CHECK(parts >= 48);
+    CHECK(parts <= 52);
+}
+
 TEST(noVehicleDrivesWithoutItsDriver) {
     startHost();
     for (int32_t i = 0; i < 70; i++) {
@@ -837,6 +857,43 @@ TEST(theCarMovesLikeOnTheHost) {
     street.moves[0].place[0] = packLength(60.0F); /* it is far away at once */
     guestFrames(&street, 1);
     CHECK(isAbout(things[slot].position, fake::playerPosition + Vec3{.x = 60.0F}, 0.5F));
+}
+
+/* The host says each part more than once, and by then the car is further on. */
+TEST(anOldPartDoesNotHoldACarBack) {
+    constexpr float speed = 15.0F;     /* metres per second */
+    constexpr int32_t eachMessage = 2; /* frames */
+    constexpr int32_t eachPart = 4;
+    startGuest();
+    Street street = usualStreet();
+    street.moves[0].way[1] = packLength(speed);
+    guestFrames(&street, 60);
+    const int32_t slot = slotOf(&crowd.vehicle(car).handle());
+    const float start = things[slot].position.y - fake::playerPosition.y;
+    float slowest = speed;
+    float fastest = speed;
+    for (int32_t i = 0; i < 180; i++) {
+        if (i % eachPart == 0) {
+            street.moves[0].place[1] = packLength(start + (speed * static_cast<float>(i) * frameSeconds()));
+        }
+        guestFrames(i % eachMessage == 0 ? &street : nullptr, 1);
+        moveTo(slot, things[slot].position + (things[slot].velocity * frameSeconds()));
+        if (i >= 60) {
+            slowest = std::min(slowest, things[slot].velocity.y);
+            fastest = std::max(fastest, things[slot].velocity.y);
+        }
+    }
+    CHECK(slowest > speed - 0.3F);
+    CHECK(fastest < speed + 0.3F);
+}
+
+/* Somebody who stands still is told with the same words each time, and stays. */
+TEST(whoeverStandsStillStays) {
+    startGuest();
+    const Street street = usualStreet();
+    guestFrames(&street, 300);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
 }
 
 TEST(theGuestRidesAlong) {

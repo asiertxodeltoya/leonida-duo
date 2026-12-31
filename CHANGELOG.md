@@ -4,6 +4,38 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.8.1
+
+**What:** the traffic and people of the host move more smoothly for a guest.
+
+- A message that says the same place again does not pull anybody back any more.
+- The host tells about its streets more often when the game runs at 30 frames per second.
+
+**Why:** two real consoles played 0.7.2 together. The guest saw the cars of the host move in jerks, but not their own
+ones with "Streets of the host" switched off. A third player from a computer moved well at the same time.
+
+**How:** each part of the streets reaches a guest more than once. `crowd` took each repetition for news and guessed on
+from the old place, which is half a metre back at 15 m/s. Now `age` counts from the first message with a place, and
+`silence` still tells who is gone. In `shepherd`, a part that was late made the next one late too: 67 ms between two of
+them instead of 40 ms. In a model with 65 people and vehicles, each one is told about every 83 ms instead of 135 ms. No
+message changed. The version is a new one all the same, so that everybody plays with the same file.
+
+**Tests:** three new ones in `test_streets.cpp`. Two of them failed before the change; the third makes sure that whoever
+stands still stays. All pass on top of 0.8.0: 107 of the menu, 721 of the base, 193 of the loader, 20 of the hidden
+parts, 50 of the tools, the examples of the docs, the texts and the number types.
+
+**Console:** not tried yet. Look at the cars of the host on a straight road and in a bend, first with only the guest on
+this build, and then with both.
+
+**Open:** when two messages arrive within one frame, only the newest is read and the other part is lost, as `LinkBox`
+keeps one for each player. Bends may still look a little rough, as nobody guesses how a vehicle turns.
+
+**Review:** the new tests were run without the two changes too, and they fail then, as they should. A simulation of the
+sending, with the loader looking every 10 ms, agrees that each one is told about more often: every 96 ms on average
+instead of 135 ms with a host at 30 frames per second. But 11 to 16 of 100 parts get lost now, and none did before, as
+parts are made about as often as they are sent. So the longest waits grow: one in 20 is over 160 to 206 ms, instead of
+102 to 136 ms. If somebody still stops for a moment, look there first.
+
 ## After 0.8.0, only the tools
 
 **What:** `tools/coop_friend.py --name "Somebody"` gives the first pretend friend another name than Alex, of at most 15
