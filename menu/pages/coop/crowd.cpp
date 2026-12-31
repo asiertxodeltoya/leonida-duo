@@ -78,6 +78,7 @@ void Crowd::read(const Street &news) {
         /* The host says each part more than once. By then they are further on, and must not be pulled back. */
         if ((place - extra->place).lengthSquared() > 0.0F || (way - extra->way).lengthSquared() > 0.0F) {
             extra->age = 0.0F;
+            extra->isNews = true;
         }
         extra->place = place;
         extra->way = way;
@@ -256,7 +257,6 @@ void Crowd::remove(Extra &extra) {
 /* --- What they do ----------------------------------------------------------------------------- */
 
 void Crowd::drive(Extra &extra) {
-    constexpr float longestGuess = 0.4F; /* seconds */
     const Vehicle vehicle(extra.entity.handle());
     const Player player = Player::current();
     const bool isDriver = player.vehicle() == vehicle && seatOf(player) == seats::driver;
@@ -271,8 +271,9 @@ void Crowd::drive(Extra &extra) {
         log("[street] drives away with a vehicle of the host");
         return;
     }
-    const float ahead = extra.age < longestGuess ? extra.age : longestGuess;
-    glide(vehicle, extra.place + (extra.way * ahead), extra.way, unpackTurn(extra.move.turn));
+    const Vec3 place = extra.track.follow(extra.place, extra.way, extra.isNews, extra.age);
+    extra.isNews = false;
+    glide(vehicle, place, extra.way, unpackTurn(extra.move.turn));
 }
 
 /* Only the player here can hurt them, and the console of the host decides what comes of it. */

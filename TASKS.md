@@ -34,3 +34,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The world of a guest looks odd: parked vehicles counted as traffic | 0.7.2 | A, see 0.8.0 |
 | Money from a friend counted twice | 0.7.2 | A, see 0.8.0 |
 | The cars of the host move in jerks for a guest | 0.7.2 | jorcer05, see 0.8.1 |
+| The cars of friends and of the host still shake a little | 0.8.1 | jorcer05, see 0.9.1 |
+| Getting in pushes the driver away, and passengers fall out of moving cars | 0.8.1 | jorcer05, see 0.9.1 |
+| A friend vanishes now and then, and is made again and again | 0.7.2 | free: see the clue in 0.9.1, and the log tells more now |

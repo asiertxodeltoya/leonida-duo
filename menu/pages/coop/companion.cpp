@@ -73,6 +73,7 @@ void Companion::prepare(const Person &person) {
     isInvincible_ = false;
     isDown_ = false;
     fallen_ = 0.0F;
+    untilSeat_ = 0.0F; /* they may belong into a vehicle at once */
     health_ = 0;
     menu::natives::pedIgnoreEvents.call(person, true); /* or they would run away from a shot by themselves */
 }
@@ -128,6 +129,12 @@ void Companion::look(const Look &look, const Vec3 &place, bool takesPartner) {
     /* Such as when the player became this one. */
     const bool isOther = isMade_ && (person_.model() != look.model || outfit_ != look.outfit);
     const bool isLeftBehind = !isMade_ && person_ && person_.distanceTo(player) > farAway;
+    if (isMade_ && !person_) {
+        isMade_ = false;
+        log("[coop] the game took away somebody who plays along");
+    } else if (person_ && isOther) {
+        log("[coop] somebody who plays along has to look different");
+    }
     if (person_ == player) {
         person_ = {};
     } else if (person_ && (isOther || isLeftBehind)) {
@@ -244,6 +251,7 @@ bool Companion::standsUp(const PeerState &state) {
         return false;
     }
     if (isDown_) {
+        log("[coop] somebody who plays along lives again");
         letGo(); /* somebody new comes to where they are now */
         isDown_ = false;
         return false;

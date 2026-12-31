@@ -4,6 +4,58 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.9.1
+
+The work of jorcer05, pull request 2, on top of 0.9.0.
+
+**What:**
+
+- The vehicles of friends and of the host do not speed up and slow down with each message any more.
+- Whoever gets in from the side of the driver, or while the car moves, sits down at once and does not push the friend
+  out of the way.
+- A passenger who is thrown out of the moving car of a friend gets back in, unless they pressed Triangle.
+- The log tells why somebody who stands for a friend is made again.
+
+**Why:** two consoles played 0.8.1, and `tools/coop_friend.py` listened for two minutes from a computer while the host
+rode in the car of a guest. The messages come every 34 to 68 ms, so the place in them is now a bit ahead and now a bit
+behind of where the vehicle is shown.
+
+**How:** `Track` in `glide` goes on from its own guess, and each message corrects only 30 % of what it is wrong by. When
+that is more than a metre, or than the vehicle gets in 0.1 seconds, it takes the new place at once. `garage` also takes
+a repeated message for a repetition now, as `crowd` does since 0.8.1. No message changed.
+
+**Tests:** a new one in `test_streets.cpp`: the speed of a car at 20 m/s went up and down by 6.2 m/s before the change,
+and by 1.6 m/s with it. The recording was played again in a model at 30 frames per second, without the bumps and the
+physics of the game. The change of speed per frame that is not the car's own:
+
+| | before | with this | the farthest 1 % is off by |
+|---|---|---|---|
+| the car of the guest | 0.59 m/s | 0.21 m/s | 2.1 m before, 2.2 m now |
+| 80 vehicles of the host | 0.22 m/s | 0.08 m/s | 3.9 m before, 4.2 m now |
+
+**Console:** this change is not tried yet. 0.8.1 starts on one, finds all 146 natives, and two real consoles played it.
+
+**Getting in:** a guest drove a stolen car, and the host got in. The players saw the friend vanish, or the one who got in
+push the driver away to reach the seat beside them. `passenger` asked the game to walk to that seat, and from the side
+of the driver the way leads over theirs. The host also fell out of the moving car twice, at about 31 and 21 m/s, without
+touching a button. The game probably threw them out as the car jerked, but that is a guess: the recording does not say
+why. So `passenger` puts them back, for one second at most, and not when the car is slower than 5 m/s.
+
+**Tests of that:** `whoeverStandsAtTheDoorOfTheDriverSitsAtOnce` and `aPassengerWhoIsThrownOutGetsBackIn`. Both failed
+before the change.
+
+**Open:** why a friend vanishes is not known. The log of 0.8.1 has 16 lines "made somebody who plays along" in a row,
+and that of 0.7.2, before the game closed by itself, has 54. Look for the new lines with "plays along" in the log. A
+friend is also hidden while their car is still loading here.
+
+**Review:** the new tests were run without the changes too, and they fail then, as they should. With 0.9.0 in it, all
+pass: 1128 of the menu, 722 of the base, 193 of the loader, 20 of the hidden parts, 50 of the tools, the examples of the
+docs and the number types. The connection between simulated consoles works as before.
+
+**A clue for the open one:** with 0.7.2, a pretend friend heard another model or outfit from the guest 10 times in 30
+seconds, a few seconds apart. Each of them makes somebody new here. That fits a player who goes through the lists on the
+page "Online", where each row that they pass is worn at once. It may help to wait until a choice stays for a second.
+
 ## 0.9.0
 
 **What:** all of OpenLeonidaMenu 0.8.0 is in the same file.
