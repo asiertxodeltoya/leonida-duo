@@ -4,6 +4,37 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.8.0
+
+**What:**
+
+- Parked vehicles are no traffic any more. The host does not share them, and a guest keeps their own ones.
+- When a vehicle of another console appears where this one has a parked one, the parked one goes.
+- A dot on the map for each friend, wherever they are.
+- One waypoint for all: whoever sets one sets it for the others. Removing it does not remove theirs.
+- Money that the game tells in both the cash and the bank counts once.
+- Two new switches on the page **Online**: "Friends on the map" and "Share the waypoint".
+
+**Why:** two real consoles played 0.7.2 together, and the world of the guest looked odd. A third player from a computer
+measured what the host shares: 29 of 42 vehicles in 40 seconds never moved and had nobody inside. The game has no list
+of riders for a parked vehicle, and `isSeatFree()` took that for a taken seat. So parked ones filled the 24 places that
+traffic has, and the guest lost all of their own parked ones. The log also showed that each amount from a friend changed
+the sum of cash and bank by twice as much: 14 by 28, and 107 by 214.
+
+**How:** the seat is mended in `base/core/src/vehicle.cpp`. `marks` is new, and shows dots like OpenLeonidaMenu does.
+The waypoint has the last free number in `PeerState`, so its size stays the same. A waypoint that came from a friend is
+not told again, or two of them would go to and fro. `loot` finds out by itself whether the bank includes the cash, and
+the log tells both numbers.
+
+**Tests:** seven new ones, in `test_marks.cpp`, `test_streets.cpp` and `test_sharing.cpp`. All pass: 104 of the menu,
+721 of the base, 193 of the loader, 20 of the hidden parts, the examples of the docs, the texts and the number types.
+The new natives were found in the game file at the same addresses.
+
+**Console:** not tried yet. Look at these first: whether the dots and the waypoint show up, whether the guest still sees
+odd things, and whether the amounts in the lines `[loot]` are right now.
+
+**Open:** parked vehicles are different ones on each console. A friend may seem to drive through one.
+
 ## 0.7.2
 
 **What:** D-pad Left does nothing for a passenger while a friend drives. When the friend gets out, it works again.
@@ -18,7 +49,9 @@ the wheel with that button. It was no bug of the mod, as 0.7.1 assumed.
 docs, the texts and the number types. New: `theHostRidesWithAGuest` also presses D-pad Left, with the friend at the wheel
 and after they got out. The connection was tried between simulated consoles, as host and as guest.
 
-**Console:** not tried yet.
+**Console:** two real consoles played it together, and a third player from a computer joined. They connect, see and hit
+each other, ride together, and share the money and the police. For what was wrong, see 0.8.0. Whether D-pad Left is
+harmless now was not looked at.
 
 ## 0.7.1
 

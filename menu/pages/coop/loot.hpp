@@ -21,17 +21,27 @@ class Loot {
     static constexpr auto needs = ol::listOf<ol::Player::moneyNeeds>;
 
   private:
+    struct Money {
+        int64_t cash = 0;
+        int64_t bank = 0;
+
+        bool operator==(const Money &) const = default;
+    };
+
+    static Money moneyOf(const ol::Player &player);
+    [[nodiscard]] int64_t changeSince(const Money &before, const Money &now);
     void count(ol::List<const bool> isNear);
     void split(int64_t earned, ol::List<const bool> isNear);
     void receive();
 
     const void *owner_ = nullptr; /* whose money it is: Jason and Lucia have their own */
-    int64_t last_ = 0;
-    int64_t settled_ = 0;  /* the last time that it had come to rest */
+    Money last_;
+    Money settled_;        /* the last time that it had come to rest */
     float quiet_ = 0.0F;   /* seconds since it changed */
     int64_t received_ = 0; /* and not in the pocket yet */
     int64_t adding_ = 0;   /* that the game was just told to add */
     uint32_t given_[ol::mostPlayers] = {};
     uint32_t heard_[ol::mostPlayers] = {};
     bool isHeard_[ol::mostPlayers] = {};
+    bool isBankAll_ = false; /* the bank tells all of the money, and the cash is a part of it */
 };

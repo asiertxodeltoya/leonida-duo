@@ -65,6 +65,7 @@ uint32_t flags[mostThings];
 Thing things[mostThings];
 alignas(8) uint8_t archetypes[2][0x80]; /* of people and of vehicles */
 uint8_t riders[mostVehiclesHere][0x40];
+bool hasNoRiders[mostVehiclesHere]; /* the game has no list for a parked one */
 const Pool peoplePool = {.items = objects, .stride = objectSize, .count = mostPeopleHere, .unknown = {}, .flags = flags};
 const Pool vehiclePool = {.items = objects[mostPeopleHere],
                           .stride = objectSize,
@@ -122,6 +123,7 @@ int32_t put(EntityKind kind, const Vec3 &position, uint32_t origin) {
     set(slot, numberField, (++number * 1000U) + static_cast<uint32_t>(slot));
     if (isVehicle) {
         std::memset(riders[slot - mostPeopleHere], 0xff, sizeof riders[0]);
+        hasNoRiders[slot - mostPeopleHere] = false;
     }
     return slot;
 }
@@ -132,6 +134,12 @@ int32_t putPerson(float x, float y = 0.0F, uint32_t origin = ofStreet) {
 
 int32_t putCar(float x, float y = 0.0F, uint32_t origin = ofStreet) {
     return put(EntityKind::Vehicle, fake::playerPosition + Vec3{.x = x, .y = y}, origin);
+}
+
+int32_t putParked(float x, float y = 0.0F) {
+    const int32_t slot = putCar(x, y);
+    hasNoRiders[slot - mostPeopleHere] = true;
+    return slot;
 }
 
 void sit(int32_t person, int32_t car, int32_t seat) {
@@ -158,7 +166,8 @@ void removeThing(uintptr_t object) {
 }
 
 uintptr_t ridersOf(uint32_t number) {
-    return reinterpret_cast<uintptr_t>(riders[(number % 1000) - mostPeopleHere]);
+    const uint32_t car = (number % 1000) - mostPeopleHere;
+    return hasNoRiders[car] ? 0 : reinterpret_cast<uintptr_t>(riders[car]);
 }
 
 /* What the game keeps about each vehicle: all have four seats. */
@@ -656,6 +665,16 @@ TEST(noVehicleDrivesWithoutItsDriver) {
     CHECK_EQUAL(drivers, 9);
 }
 
+TEST(theHostKeepsTheParkedOnesToItself) {
+    startHost();
+    putParked(10.0F);
+    putParked(14.0F);
+    sit(putPerson(20.0F), putCar(20.0F), seats::driver);
+    const Told told = hostFrames(120);
+    CHECK_EQUAL(told.moves.size(), 2U);
+    CHECK_EQUAL(told.last.total, 2);
+}
+
 TEST(theHostTellsWhomTheyFight) {
     startHost();
     things[putPerson(10.0F)].foe = 0;
@@ -779,6 +798,17 @@ TEST(theGuestHasTheStreetsOfTheHost) {
     CHECK_EQUAL(FillTraffic::count, 1);
     CHECK_EQUAL(FillPeople::count, 1);
     CHECK(!crowd.isShown());
+}
+
+TEST(theGuestKeepsTheirOwnParkedOnes) {
+    startGuest();
+    const int32_t parked = putParked(35.0F);
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    const Vehicle theirs = crowd.vehicle(car);
+    CHECK(theirs);
+    CHECK(flags[parked] != 0);
+    CHECK_EQUAL(removed, 0);
 }
 
 TEST(theDriverSitsInTheirCar) {
@@ -1034,6 +1064,17 @@ TEST(theVehicleOfAGuestIsHere) {
     CHECK_EQUAL(removed, 1);
     garageFrames(1, {}, 2);
     CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
+}
+
+TEST(aParkedOneMakesRoomForTheVehicleOfAFriend) {
+    startHost();
+    connect(0);
+    const int32_t inTheWay = putParked(21.0F);
+    const int32_t beside = putParked(25.0F);
+    garageFrames(1, vehicleAt(20.0F, 1), 60);
+    CHECK(garage.vehicle(firstOwnVehicle + 1));
+    CHECK_EQUAL(flags[inTheWay], 0U);
+    CHECK(flags[beside] != 0);
 }
 
 TEST(aGuestTellsAboutTheirVehicle) {

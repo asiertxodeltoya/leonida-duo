@@ -38,6 +38,21 @@ void glide(const Vehicle &vehicle, const Vec3 &place, const Vec3 &way, const Tur
     vehicle.setSpin(lack * turnsIn);
 }
 
+void clearSpotOf(const Vehicle &vehicle) {
+    constexpr float tooNear = 2.5F; /* metres */
+    const Vec3 place = vehicle.position();
+    for (const uintptr_t object : EntityList(EntityKind::Vehicle)) {
+        if (isRemoved(object) || objectPosition(object).distance(place) > tooNear) {
+            continue;
+        }
+        const Vehicle other(Entity::of(object).handle());
+        if (other != vehicle && other.isStreetLife() && other.isSeatFree(seats::driver) &&
+            other != Player::current().lastVehicle()) {
+            other.remove();
+        }
+    }
+}
+
 void removeOrLeave(const Vehicle &vehicle) {
     if (vehicle && vehicle == Player::current().vehicle()) {
         vehicle.setInvincible(false);

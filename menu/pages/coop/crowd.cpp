@@ -188,6 +188,7 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
     }
     vehicle.setInvincible(true); /* it breaks only when it does so on the other console */
     vehicle.startEngine();
+    clearSpotOf(vehicle);
     extra->entity = vehicle;
 }
 

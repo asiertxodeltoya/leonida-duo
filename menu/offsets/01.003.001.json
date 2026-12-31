@@ -18,6 +18,9 @@
     "ped_in_combat": { "uid": "0x9959d871b7a60e03", "address": "0x6e4bed0", "note": "whether they fight somebody" },
     "ped_cowering": { "uid": "0xa8fe2eb4f79373f", "address": "0x6f560d0" },
     "ped_flee": { "uid": "0x9202831602bae8a5", "address": "0x70372f0", "note": "runs from somebody: 0, 0" },
+    "map_mark_add": { "uid": "0x9692ffdaab262ac", "address": "0x702d6a0" },
+    "map_mark_move": { "uid": "0x1dc2b631b0098b0a", "address": "0x702f040", "note": "whether it is still there" },
+    "set_waypoint": { "uid": "0x43d5f41aed047ff0", "address": "0x7030d80", "note": "x, y, z, 0" },
     "ped_cower": { "uid": "0x716f71eac14e0161", "address": "0x7035480", "note": "milliseconds or -1, of whom or an empty handle, 0" },
     "ped_seat": { "uid": "0xddd5ff1ab18934a8", "address": "0x6e0ee80", "note": "-1 for the driver" },
     "ped_damage": { "uid": "0x29c0e72b968ea831", "address": "0x6f54830", "note": "points, bone or -1, by whom, bool, weapon or -1" },
@@ -31,7 +34,12 @@
     "screen_position": { "uid": "0x3374f13934af2850", "address": "0x6ea8ba0", "note": "of a place in the world, from 0 to 1; false when it is not on the screen" }
   },
   "addresses": {
-    "person_parts": { "address": "0x413740", "note": "from the id of a person to its data, or 0" }
+    "person_parts": { "address": "0x413740", "note": "from the id of a person to its data, or 0" },
+    "waypoint": { "address": "0xb2ec338", "note": "pointer to the mark on the map" },
+    "map_mark_remove": { "address": "0x284ffb0", "note": "removes something from the script that made it; marks are kind 16" }
   },
-  "values": {}
+  "values": {
+    "waypoint_position": "0xd0",
+    "waypoint_hidden": "0x14a"
+  }
 }

@@ -7,7 +7,9 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Blows and damage between friends | A | `mirror`, `companion`, `friend` | in 0.5.0, both ways work with `coop_friend.py` |
 | Streets of the host: traffic, people and what they do | A | `street`, `shepherd`, `crowd`, `glide` | in 0.6.0, the side of the host works with `coop_friend.py`, that of a guest is not tried yet |
 | Vehicles together: ride along, change the driver, see the one of a guest with its paint | A | `garage`, `passenger` | riding with a friend works on a console with 0.7.0; changing the driver is not tried yet |
-| Money and police together | A | `loot`, `chase` | tried on a console with 0.7.0, see below |
+| Money and police together | A | `loot`, `chase` | played on two consoles with 0.7.2, see below |
+| Friends and one waypoint on the map | A | `marks` | in 0.8.0, not tried on a console yet |
+| Parked vehicles of the host | | `shepherd`, `crowd` | free: they are different ones on each console |
 | Weapons: aiming, and shots that are seen (`arms` already puts the right one in their hands) | | `arms` | free |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
 | Weather of the host | | `weather` (new) | free |
@@ -27,3 +29,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | A part of the money was split again | 0.7.0 | A, see 0.7.1 |
 | D-pad Left of a passenger throws the driver out, as the game has it | 0.7.0 | A, see 0.7.2 |
 | Nobody runs away or calls the police when a guest hurts somebody | 0.7.0 | A, see 0.7.1 |
+| The world of a guest looks odd: parked vehicles counted as traffic | 0.7.2 | A, see 0.8.0 |
+| Money from a friend counted twice | 0.7.2 | A, see 0.8.0 |

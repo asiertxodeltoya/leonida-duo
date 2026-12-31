@@ -5,7 +5,8 @@ It joins a host like another console does, and walks around them: standing, walk
 --host it is the host, for the other way round, with a few people and cars around the player. With --fights they stand
 close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
 --rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
-get in, and drive around. With --gives the player gets that many dollars from them, and with --wanted the police.
+get in, and drive around. With --gives the player gets that many dollars from them, and with --wanted the police. With
+--waypoint they set one on the map, 300 metres to the north of the player.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --friends 3
@@ -137,8 +138,11 @@ class Street:
         moving = sum(math.hypot(*move[6:9]) > 100 for _, _, move in vehicles)
         flags = [sum(bool(move[1] & flag) for _, _, move in people) for flag in (DEAD, STREET_FIGHTING, COWERING)]
         riding = sum(move[10] != 0 for _, _, move in people)
+        drivers = {move[10] for _, _, move in people if move[11] == -1}
+        empty = sum(key not in drivers for key, _, move in vehicles if math.hypot(*move[6:9]) <= 100)
         return (f"streets: {len(people)} people ({riding} in vehicles, {flags[0]} dead, {flags[1]} fight, "
-                f"{flags[2]} cower), {len(vehicles)} vehicles ({moving} drive), {len(self.moves)} in all")
+                f"{flags[2]} cower), {len(vehicles)} vehicles ({moving} drive, "
+                f"{empty} stand without a driver), {len(self.moves)} in all")
 
 
 class Friend:
@@ -400,9 +404,12 @@ class Walk:
     CLOSE = 1.2
     BLOW, EACH_BLOW = 30, 2.0  # thousandths of a full health, seconds
 
-    def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0) -> None:
+    def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
+                 waypoint: bool = False) -> None:
         self.index = index
         self.gives, self.stars = gives, stars
+        self.sets_waypoint = waypoint
+        self.waypoint = 0
         self.time = 0.0
         self.fights = fights
         self.harm = 0
@@ -430,9 +437,11 @@ class Walk:
         harm = [self.harm if player == opponent else 0 for player in range(MOST_FRIENDS + 1)]
         # Some seconds after the start, as what they said at first is from before.
         given, stars = (self.gives, self.stars) if self.time > 8 else (0, 0)
+        if self.sets_waypoint and self.time > 8 and not self.waypoint:
+            self.waypoint = (round(theirs[1] + 300) & 0xFFFF) << 16 | round(theirs[0]) & 0xFFFF
         return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
                                NAMES[self.index].encode(), opponent, stars, theirs[15], *harm,
-                               *[given] * (MOST_FRIENDS + 1), 0, 0)
+                               *[given] * (MOST_FRIENDS + 1), 0, self.waypoint)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.time += seconds
@@ -470,6 +479,7 @@ def main() -> None:
     parser.add_argument("--drives", action="store_true", help="come in a car, and take the host along")
     parser.add_argument("--gives", type=int, default=0, help="how many dollars everybody gets")
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
+    parser.add_argument("--waypoint", action="store_true", help="set one on the map")
     parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host: how many walk around")
     parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host: how many drive around")
     parser.add_argument("--car", type=lambda text: int(text, 0), default=0, help="their model, as a number")
@@ -483,7 +493,7 @@ def main() -> None:
         parser.error("give the address of the host, or --host")
 
     versions = (args.game, args.menu)
-    walks = [Walk(i, args.fights, args.gives, args.wanted) for i in range(args.friends)]
+    walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0) for i in range(args.friends)]
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]
         parts = [list(enumerate(walks))]  # the host speaks for all, without the number of the guest
@@ -539,6 +549,11 @@ def main() -> None:
             friend.send(friend.key, BYE, friend.session, b"", friend.sent + 1)
 
 
+def waypoint_text(packed: int) -> str:
+    x, y = struct.unpack("<2h", struct.pack("<I", packed))
+    return f"{x} {y}" if packed else "none"
+
+
 def show(friend: Friend, walkers: list) -> None:
     x, y, z = friend.theirs[:3]
     speed = math.hypot(*friend.theirs[3:5])
@@ -548,7 +563,8 @@ def show(friend: Friend, walkers: list) -> None:
                        for player, other in sorted(friend.others.items()))
     print(f"  {name}: {friend.ping:4} ms | they: {x:.1f} {y:.1f} {z:.1f}, {speed:.1f} m/s, flags {friend.theirs[10]} | "
           f"hit {name} by {friend.theirs[16 + own]}, gave {friend.theirs[20 + own]}, {friend.theirs[14]} stars, "
-          f"weapon {friend.theirs[24]:#x} | {name} {walkers[0][1].name()}" + (f", hears {others}" if others else ""),
+          f"weapon {friend.theirs[24]:#x}, waypoint {waypoint_text(friend.theirs[25])} | "
+          f"{name} {walkers[0][1].name()}" + (f", hears {others}" if others else ""),
           flush=True)
     if not friend.is_host and walkers[0][1].index == 0:
         print(f"  {friend.street.text()}, the host is in {friend.street.ride:#x} at {friend.street.seat}", flush=True)

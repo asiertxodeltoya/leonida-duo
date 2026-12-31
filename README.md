@@ -5,8 +5,8 @@ own game and camera, or two on one console with two controllers.
 
 > **Early work.** Online, you see each other walk, run, jump and fight around the city, and can hurt each other.
 > Near the host, everybody has the same traffic and people on the streets. You can ride in one car, split the money and
-> run from the police together. Missions are not shared yet. Only for your own console and game, in story mode. Back up
-> your save first.
+> run from the police together. The map shows your friends and has one waypoint for all. Missions are not shared yet.
+> Only for your own console and game, in story mode. Back up your save first.
 
 - **Supported:** `PPSA01547` and `PPSA38500`, game version `01.003.001`.
 - **No server:** the consoles talk directly to each other, and never to PSN. See [LINK.md](base/docs/LINK.md).

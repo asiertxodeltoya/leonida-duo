@@ -114,6 +114,7 @@ void Garage::appeared(const Vehicle &vehicle, VehicleResult /*result*/) {
     }
     vehicle.setInvincible(true); /* it breaks only when it does so on its own console */
     vehicle.startEngine();
+    clearSpotOf(vehicle);
     their.vehicle = vehicle;
     their.made = askedNumber;
     log("[cars] the vehicle of a friend is here");

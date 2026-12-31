@@ -2,14 +2,18 @@
 
 using namespace ol;
 
-namespace {
-
-/* Cash and the bank together, or taking it to the bank would count as well. */
-int64_t moneyOf(const Player &player) {
-    return player.money(Account::Cash) + player.money(Account::Bank);
+Loot::Money Loot::moneyOf(const Player &player) {
+    return {.cash = player.money(Account::Cash), .bank = player.money(Account::Bank)};
 }
 
-} // namespace
+/* Both together, or taking it to the bank would count as well. In the game, the same money can be in both numbers: then
+ * a change is there twice, and only one of them counts. */
+int64_t Loot::changeSince(const Money &before, const Money &now) {
+    const int64_t cash = now.cash - before.cash;
+    const int64_t bank = now.bank - before.bank;
+    isBankAll_ = isBankAll_ || (cash != 0 && cash == bank);
+    return isBankAll_ ? bank : cash + bank;
+}
 
 /* While the game moves money, there may be too much or too little of it for some frames. So only the difference between
  * two moments of rest counts. */
@@ -22,7 +26,7 @@ void Loot::count(List<const bool> isNear) {
         owner_ = nullptr;
         return;
     }
-    const int64_t now = moneyOf(player);
+    const Money now = moneyOf(player);
     if (owner != owner_) {
         owner_ = owner;
         settled_ = last_ = now;
@@ -35,9 +39,12 @@ void Loot::count(List<const bool> isNear) {
     if (quiet_ < settles || (now == settled_ && (adding_ == 0 || quiet_ < neverComes))) {
         return;
     }
-    const int64_t more = now - settled_;
-    char line[96];
-    log(TextWriter(line).append("[loot] changed by ", more, ", from friends ", adding_).text());
+    const int64_t more = changeSince(settled_, now);
+    char line[128];
+    log(TextWriter(line)
+            .append("[loot] changed by ", more, ", from friends ", adding_)
+            .append(", cash ", now.cash - settled_.cash, ", bank ", now.bank - settled_.bank)
+            .text());
     /* What comes together with a part of theirs is never split, or it might go to and fro. */
     const int64_t earned = adding_ == 0 ? more : 0;
     settled_ = now;

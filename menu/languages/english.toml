@@ -66,6 +66,10 @@ name = "English"
 "Whatever you earn is split between all who are near. The others decide the same about theirs" = "Whatever you earn is split between all who are near. The others decide the same about theirs"
 "Share the police" = "Share the police"
 "When they are after one of you, they are after all who are near" = "When they are after one of you, they are after all who are near"
+"Friends on the map" = "Friends on the map"
+"A dot for each of them, wherever they are" = "A dot for each of them, wherever they are"
+"Share the waypoint" = "Share the waypoint"
+"When one of you sets one on the map, all of you have it" = "When one of you sets one on the map, all of you have it"
 "Your friends come to you" = "Your friends come to you"
 "Be the host" = "Be the host"
 "Your router has to send UDP port {1} to this console. At home, no router is needed" = "Your router has to send UDP port {1} to this console. At home, no router is needed"
@@ -184,6 +188,9 @@ name = "English"
 # In menu/pages/coop/loot.cpp
 "{1} dollars for each of you." = "{1} dollars for each of you."
 "Your part: {1} dollars." = "Your part: {1} dollars."
+
+# In menu/pages/coop/marks.cpp
+"A friend set a waypoint for all of you." = "A friend set a waypoint for all of you."
 
 # In menu/pages/coop/online.cpp
 "You look like whom you play." = "You look like whom you play."

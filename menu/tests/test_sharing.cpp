@@ -30,6 +30,7 @@ int32_t frees;
 bool refuses;
 bool needsMoreRoom;
 bool hasCommitted;
+bool isBankAll; /* the bank tells the cash as well, as in the game */
 int64_t taken;
 
 InventoryData bag;
@@ -52,7 +53,7 @@ template <typename T> void putAt(uint8_t *data, size_t place, const T &value) {
 
 int64_t readBalance(const InventoryData *from, uint32_t /*kind*/, uint32_t account) {
     CHECK(from == &bag);
-    return account == cashBalance ? cash : bank;
+    return account == cashBalance ? cash : isBankAll ? bank + cash : bank;
 }
 
 void add(uint32_t *request, InventoryData *to, const detail::Deposit *deposit) {
@@ -94,6 +95,7 @@ void start() {
     refuses = false;
     needsMoreRoom = false;
     hasCommitted = false;
+    isBankAll = false;
     putAt(fake::playerObject, 0x9c, 5U);
     putAt(component, 0x18, &bag);
     putAt(catalog, 0xb0, &catalogItems[0][0]);
@@ -206,6 +208,25 @@ TEST(whatTheyEarnIsSplit) {
     CHECK_EQUAL(cash, 1101);
     CHECK_EQUAL(loot.given(1), 600U);
     CHECK_EQUAL(loot.given(3), 100U);
+}
+
+TEST(moneyThatIsInBothNumbersCountsOnce) {
+    startLoot();
+    isBankAll = true;
+    lootFrames(200, nobody);
+    cash += 600;
+    lootFrames(200, one);
+    CHECK_EQUAL(cash, 800);
+    CHECK_EQUAL(loot.given(1), 300U);
+    loot.hear(1, 0);
+    loot.hear(1, 107);
+    lootFrames(300, one);
+    CHECK_EQUAL(cash, 907);
+    CHECK_EQUAL(loot.given(1), 300U);
+    cash += 200; /* from the bank into the pocket */
+    bank -= 200;
+    lootFrames(200, one);
+    CHECK_EQUAL(loot.given(1), 300U);
 }
 
 TEST(aloneTheyKeepIt) {

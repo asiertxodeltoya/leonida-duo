@@ -29,7 +29,7 @@ struct PeerState {
     uint16_t harm[ol::mostPlayers];
     uint32_t given[ol::mostPlayers]; /* dollars that each player got from them so far, as above */
     uint32_t weapon; /* in their hands, or 0 */
-    uint32_t unused;
+    uint32_t waypoint; /* that they set on the map, see packWaypoint, or 0 */
 
     static constexpr uint8_t nobody = 0xff;
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */

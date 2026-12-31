@@ -7,6 +7,7 @@
 #include "coop/friend.hpp"
 #include "coop/garage.hpp"
 #include "coop/loot.hpp"
+#include "coop/marks.hpp"
 #include "coop/outfits.hpp"
 #include "coop/passenger.hpp"
 #include "coop/peer.hpp"
@@ -30,6 +31,8 @@ bool hasTimeOfHost;
 bool hasStreetsOfHost;
 bool sharesMoney;
 bool sharesPolice;
+bool hasFriendsOnMap;
+bool sharesWaypoint;
 
 LinkRole role;
 bool wasConnected;
@@ -49,6 +52,7 @@ Garage garage;
 Loot loot;
 Chase chase;
 Passenger passenger;
+Marks marks;
 
 void shield(const Person &player);
 
@@ -152,6 +156,8 @@ void leaveFriends() {
     garage.leave();
     passenger.forget();
     chase.forget();
+    marks.hideFriends();
+    marks.stopSharing();
     streetNumber = 0;
     ownTakenFor = 0.0F;
     for (int32_t i = 0; i < mostPlayers; i++) {
@@ -372,6 +378,7 @@ void sendOwnState() {
     if (areKnown(needs<Chase::needs>)) {
         state.stars = static_cast<uint8_t>(player.wantedLevel());
     }
+    state.waypoint = marks.waypoint();
     if (role == LinkRole::Host) {
         static HostMessage message;
         message.player = state;
@@ -532,6 +539,25 @@ void sharePolice() {
     chase.update(stars, role == LinkRole::Guest && crowd.isShown());
 }
 
+void updateMap() {
+    Marks::Spot spots[mostPlayers];
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        if (friends[i].isKnown()) {
+            spots[i] = {.isKnown = true, .place = friends[i].state().place(), .waypoint = friends[i].state().waypoint};
+        }
+    }
+    if (hasFriendsOnMap && areKnown(needs<Marks::friendNeeds>)) {
+        marks.showFriends(spots);
+    } else {
+        marks.hideFriends();
+    }
+    if (!sharesWaypoint || !areKnown(needs<Marks::waypointNeeds>)) {
+        marks.stopSharing();
+    } else if (!Player::isTeleporting() && !isInCutscene()) {
+        marks.shareWaypoint(spots);
+    }
+}
+
 void updateStreets() {
     if (role == LinkRole::Host) {
         if (areKnown(needs<Shepherd::needs>)) {
@@ -591,12 +617,15 @@ void update() {
         updatePassenger();
         shareMoney();
         sharePolice();
+        updateMap();
     } else {
         crowd.leave();
         shepherd.forget();
         garage.leave();
         passenger.forget();
         chase.forget();
+        marks.hideFriends();
+        marks.stopSharing();
     }
     followTimeOfHost();
     tellAboutHost(isConnected);
@@ -661,6 +690,8 @@ constexpr Setting settings[] = {
     {"link_streets_of_host", hasStreetsOfHost, true},
     {"link_share_money", sharesMoney, true},
     {"link_share_police", sharesPolice, true},
+    {"link_friends_on_map", hasFriendsOnMap, true},
+    {"link_share_waypoint", sharesWaypoint, true},
 };
 
 constexpr auto onlineNeeds =
@@ -702,6 +733,12 @@ constexpr Item items[] = {
     Toggle("Share the police", sharesPolice)
         .needs(needs<Chase::needs>)
         .about("When they are after one of you, they are after all who are near"),
+    Toggle("Friends on the map", hasFriendsOnMap)
+        .needs(needs<Marks::friendNeeds>)
+        .about("A dot for each of them, wherever they are"),
+    Toggle("Share the waypoint", sharesWaypoint)
+        .needs(needs<Marks::waypointNeeds>)
+        .about("When one of you sets one on the map, all of you have it"),
     Section("Your friends come to you"),
     Action("Be the host", host)
         .needs(onlineNeeds)
@@ -748,6 +785,7 @@ const Feature onlineFeature = {
             loot.forget();
             chase.forget();
             passenger.forget();
+            marks.forget();
             for (int32_t i = 0; i < mostPlayers; i++) {
                 rides[i] = {};
                 taken[i] = 0;

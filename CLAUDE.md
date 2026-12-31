@@ -53,6 +53,7 @@ many times per second, and the others act it out with people and vehicles of the
 | `garage`, `glide` | the vehicles that guests drive, and who has the wheel; how a remote vehicle moves |
 | `passenger` | Triangle beside a friend's car: into a free seat, without pulling the driver out |
 | `loot`, `chase` | sharing the money and the police |
+| `marks` | friends on the map, and one waypoint for all |
 | `arms`, `disguise`, `cast`, `outfits` | weapons in the hands, characters and clothes |
 | `coop` | the other way to play: two controllers on one console |
 
@@ -116,6 +117,7 @@ python tools/coop_friend.py <address> <code> --drives               # brings a c
 python tools/coop_friend.py <address> <code> --hurts                # hurts people, and tells what they do then
 python tools/coop_friend.py <address> <code> --fights               # hits the player
 python tools/coop_friend.py <address> <code> --gives 100 --wanted 1 # money and police
+python tools/coop_friend.py <address> <code> --waypoint             # sets a waypoint 300 m to the north
 python tools/coop_friend.py --host <code> --cars 2                  # is the host, to try the side of a guest
 ```
 
@@ -143,6 +145,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
 - Handles are used again. Look whether an entity is still there in every frame, and never keep one over a loading
   screen: `forget()` is for when the game removed everything, `leave()` for when you have to do it.
 - `insideSeatCount()` counts the driver, whose seat is -1. The last seat is the count minus two.
+- For a parked vehicle, the game has no list of who sits in it. That means nobody, and not that a seat is taken.
+- The number for the bank can include the cash. Look at the lines `[loot]` before you add both.
 - D-pad Left of a passenger is how the game lets them take the wheel, and it throws the driver out. `passenger` hides
   it while a friend drives. Look for such buttons of the game before you blame the mod.
 - While the game adds money, the sum can be too high for some frames. `loot` waits until it is at rest.

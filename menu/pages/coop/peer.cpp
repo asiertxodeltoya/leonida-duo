@@ -74,7 +74,7 @@ PeerState ownState(uint32_t jumps, const OwnLook &look) {
         .harm = {},
         .given = {},
         .weapon = weaponOf(player),
-        .unused = 0,
+        .waypoint = 0,
     };
     copyText(state.name, look.name);
     return state;

@@ -43,10 +43,14 @@ int32_t Vehicle::insideSeatCount() const {
     return clamp(natives::vehicleInsideSeats.call<int32_t>(handle(), takenToo), 0, seatCount());
 }
 
+/* The game keeps no list of who sits in a vehicle for one that just stands there, such as a parked one. */
 bool Vehicle::isSeatFree(int32_t seat) const {
+    if (!addresses::vehicleRiders.isKnown() || !object()) {
+        return false;
+    }
     const uintptr_t riders = dataOf(*this, addresses::vehicleRiders);
     const auto slot = static_cast<uintptr_t>(seat - seats::driver) * sizeof(uint32_t);
-    return riders && (memory::read<uint32_t>(riders + values::vehicleSeats.get() + slot) & nobody) == nobody;
+    return !riders || (memory::read<uint32_t>(riders + values::vehicleSeats.get() + slot) & nobody) == nobody;
 }
 
 void Vehicle::repair() const {
