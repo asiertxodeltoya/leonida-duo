@@ -4,6 +4,33 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## Next, on the branch `smooth-streets`
+
+**What:** the traffic and people of the host move more smoothly for a guest.
+
+- A message that says the same place again does not pull anybody back any more.
+- The host tells about its streets more often when the game runs at 30 frames per second.
+
+**Why:** two real consoles played 0.7.2 together. The guest saw the cars of the host move in jerks, but not their own
+ones with "Streets of the host" switched off. A third player from a computer moved well at the same time.
+
+**How:** each part of the streets reaches a guest more than once. `crowd` took each repetition for news and guessed on
+from the old place, which is half a metre back at 15 m/s. Now `age` counts from the first message with a place, and
+`silence` still tells who is gone. In `shepherd`, a part that was late made the next one late too: 67 ms between two of
+them instead of 40 ms. In a model with 65 people and vehicles, each one is told about every 83 ms instead of 135 ms. No
+message changed, so `menu/VERSION` stays, and it works together with 0.8.0. The second change only helps when the
+host has it.
+
+**Tests:** three new ones in `test_streets.cpp`. Two of them failed before the change; the third makes sure that whoever
+stands still stays. All pass on top of 0.8.0: 107 of the menu, 721 of the base, 193 of the loader, 20 of the hidden
+parts, 50 of the tools, the examples of the docs, the texts and the number types.
+
+**Console:** not tried yet. Look at the cars of the host on a straight road and in a bend, first with only the guest on
+this build, and then with both.
+
+**Open:** when two messages arrive within one frame, only the newest is read and the other part is lost, as `LinkBox`
+keeps one for each player. Bends may still look a little rough, as nobody guesses how a vehicle turns.
+
 ## 0.8.0
 
 **What:**

@@ -31,3 +31,4 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Nobody runs away or calls the police when a guest hurts somebody | 0.7.0 | A, see 0.7.1 |
 | The world of a guest looks odd: parked vehicles counted as traffic | 0.7.2 | A, see 0.8.0 |
 | Money from a friend counted twice | 0.7.2 | A, see 0.8.0 |
+| The cars of the host move in jerks for a guest | 0.7.2 | jorcer05, on the branch `smooth-streets` |
