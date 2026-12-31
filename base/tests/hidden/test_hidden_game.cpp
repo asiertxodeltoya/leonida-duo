@@ -108,3 +108,17 @@ TEST(noHooksWhenTheScriptsAreUnknown) {
     CHECK(!installHooks(readable.game(), readable.core()));
     CHECK_EQUAL(readable.get(addresses::imageSlot), readable.game().address(addresses::imageRoutine));
 }
+
+TEST(aRadioKeepsItsSound) {
+    const ReadableGame readable;
+    const uint64_t radio = readable.game().base + 0xe780000; /* in a gap between the game's data */
+    readable.put(addresses::soundSlot, radio);
+    const LoadedCore core = readable.core();
+    const std::optional<Hooks> hooks = installHooks(readable.game(), core);
+    CHECK(hooks);
+    CHECK_EQUAL(readable.get(addresses::soundSlot), radio);
+    CHECK(readable.get(addresses::scriptSlot) >= core.trampolines);
+    hooks->remove();
+    CHECK_EQUAL(readable.get(addresses::soundSlot), radio);
+    CHECK_EQUAL(readable.get(addresses::scriptSlot), readable.game().address(addresses::scriptRoutine));
+}

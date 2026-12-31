@@ -246,6 +246,8 @@ the menu is sent, and the one before stays as `loader.prev.log`.
 | `the script slot … holds …` | a backport or another tool changed it, so nothing gives the menu its frames |
 | `no shared memory` | the console did not give the loader memory; the number is the error |
 | `the game did not open the shared memory` | the game was not allowed to open or map it, or no script ran |
+| `another tool makes sounds there` | such as a radio; the menu is silent, and the rest works |
+| `OpenLeonidaMenu is there and stays` | it could not leave the game, so this menu did not load; restart the game |
 | `the code is hidden, its size MISMATCH` | the game has another version than its files say |
 | `routines 3/4` | the game is still starting, or an address is wrong for this version; the next lines say which |
 | `kstuff does not answer` | this copy of the game needs it; load it first |

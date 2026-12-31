@@ -1,5 +1,23 @@
 {
-  "natives": {},
+  "natives": {
+    "ped_partner": { "uid": "0xda47d31e9be29968", "address": "0x6f99070", "note": "Jason or Lucia, whoever is not played, if the story has them there" },
+    "ped_ignore_events": { "uid": "0x9268240b607556b2", "address": "0x6f81500" },
+    "ped_go_to": { "uid": "0x8705c177a43bb734", "address": "0x704c230", "note": "finds a way around: place, pace, vehicle, bool, flags, distance" },
+    "ped_stand_still": { "uid": "0x126ce6a66e641ec1", "address": "0x703cfa0", "note": "milliseconds, or -1 until told otherwise" },
+    "ped_jump": { "uid": "0xfb1f984ef51bf79e", "address": "0x7034bf0" },
+    "ped_want_heading": { "uid": "0xd557018f55a58131", "address": "0x6f66260", "note": "radians" },
+    "ped_want_pace": { "uid": "0x8e96ed3ae167d537", "address": "0x7059b50", "note": "1 to walk, 2 to run, 3 to sprint" },
+    "ped_enter_vehicle": { "uid": "0xb92f63573df1af55", "address": "0x6e0ed60", "note": "walks there: vehicle, milliseconds or -1, seat, pace, 1" },
+    "ped_leave_vehicle": { "uid": "0xc090ddb8afb2ab20", "address": "0x70488c0" },
+    "ped_in_melee": { "uid": "0xe152aea6b1df64d3", "address": "0x6f5f780", "note": "whether they fight with their hands, or are ready to" },
+    "ped_melee_target": { "uid": "0xed6802c6e75c1611", "address": "0x6f63a40", "note": "whom they fight like that, or an empty handle" },
+    "ped_ragdoll": { "uid": "0xa7e3a4aab81b1688", "address": "0x6f54440", "note": "whether they fall or lie there" },
+    "ped_getting_up": { "uid": "0xd0ff113d58b1e2a", "address": "0x703abe0" },
+    "entity_only_hurt_by_player": { "uid": "0xcf6a2bcfb8ca6797", "address": "0x6e92250" },
+    "entity_hurt_by_group": { "uid": "0x79b61feaf10e504e", "address": "0x6e94eb0", "note": "whether people of a group can hurt it: bool, group; one group at a time" },
+    "cutscene_playing": { "uid": "0x5729033625eda6f2", "address": "0x6e1aac0" },
+    "screen_position": { "uid": "0x3374f13934af2850", "address": "0x6ea8ba0", "note": "of a place in the world, from 0 to 1; false when it is not on the screen" }
+  },
   "addresses": {},
   "values": {}
 }

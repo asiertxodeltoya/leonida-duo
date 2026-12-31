@@ -253,3 +253,15 @@ TEST(theMenuOfALoaderThatDiedIsKnown) {
         CHECK_EQUAL(lock.lastMenu().trampolines, place.trampolines);
     }
 }
+
+TEST(aLockInAMissingFolderIsFree) {
+    LoaderLock lock("/no/such/folder/loader.lock"); /* of a menu that nobody has here */
+    CHECK(lock.waitForTurn() == Turn::Free);
+}
+
+TEST(aLockThatIsOnlyHeldKeepsOthersOut) {
+    const LockFile file;
+    LoaderLock lock(file.path());
+    lock.waitForTurn();
+    CHECK(askWhile(file, [] {}, {.starting = 100ms}) == Turn::Starting);
+}

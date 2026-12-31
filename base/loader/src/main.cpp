@@ -17,6 +17,7 @@
 #include "ol_loader/handover.hpp"
 #include "ol_loader/inject.hpp"
 #include "ol_loader/languages.hpp"
+#include "ol_loader/link.hpp"
 #include "ol_loader/loader_lock.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/menu_api.hpp"
@@ -166,6 +167,10 @@ const char *explain(LoaderLock::Turn turn) {
     return "Already running.";
 }
 
+/* Of the menu that this one is made from. Both change the same places in the game, so only one of them can be there. While
+ * this loader has the lock, the other one does not start. */
+constexpr char originalLock[] = "/data/openleonida/loader.lock";
+
 /* A game that is not ready to be looked at has time until it is. */
 bool hasRoomInGame() {
     const GameCheck check = checkGame();
@@ -235,6 +240,7 @@ End serve(const Game &game, const Injected &menu, LoaderLock &lock, UpdateCheck 
     LanguageTexts languages(process, shared + offsetof(SharedBlock, languages), files::languages, builtInLanguages);
     MenuApi api(process, shared + offsetof(SharedBlock, api));
     ExternalInput input(process, shared + offsetof(SharedBlock, externalPad));
+    Link link(process, shared + offsetof(SharedBlock, link));
     Updates updates(process, shared + offsetof(SharedBlock, update), updateCheck, version::menu);
     Handover handover(lock, process, shared + offsetof(SharedBlock, leave), menu.hooks, codeHooks);
     constexpr uint32_t stepsBetweenPolls = 5;
@@ -258,6 +264,7 @@ End serve(const Game &game, const Injected &menu, LoaderLock &lock, UpdateCheck 
         }
         api.poll();
         input.poll();
+        link.poll();
         if (isPollDue || music.isPlaying()) {
             music.poll();
         }
@@ -293,6 +300,15 @@ int run(UpdateCheck &updateCheck) {
     if (turn == Turn::MadeRoom) {
         log("lock: the loader before this one made room");
     }
+
+    LoaderLock original(originalLock);
+    const Turn originalTurn = original.waitForTurn({}, hasRoomInGame);
+    if (originalTurn != Turn::Free && originalTurn != Turn::MadeRoom) {
+        log("OpenLeonidaMenu is there and stays; exiting: ", explain(originalTurn));
+        notify("OpenLeonidaMenu is in the game. Restart the game, then send this menu again.");
+        return 0;
+    }
+    log("lock: OpenLeonidaMenu ", originalTurn == Turn::MadeRoom ? "made room" : "is not there");
 
     std::optional<Game> game = waitForStory(lock);
     if (!game) {

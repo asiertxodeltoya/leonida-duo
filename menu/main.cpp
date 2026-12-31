@@ -1,4 +1,5 @@
 #include "about/about.hpp"
+#include "coop/coop.hpp"
 #include "misc/misc.hpp"
 #include "settings/settings.hpp"
 
@@ -11,6 +12,7 @@ using namespace ol;
 namespace {
 
 constexpr Item items[] = {
+    Submenu("Co-op Menu", coopPage).icon(icons::people),
     Submenu("Misc Menu", miscPage).icon(icons::chest),
     Submenu("Settings Menu", settingsPage).icon(icons::toolbox),
     Submenu("About", aboutPage).icon(icons::starWrench),
@@ -19,6 +21,8 @@ constexpr Item items[] = {
 constexpr Page mainPage = {.title = "Main Menu", .items = items};
 
 const Feature *const features[] = {
+    &coopFeature,
+    &onlineFeature,
     &overlayFeature,
 };
 

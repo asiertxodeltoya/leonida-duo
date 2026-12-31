@@ -74,11 +74,12 @@ bool isExpected(const Game &game, const Slot &slot, AddressId routine) {
     return false;
 }
 
-/* What leads to the core. All of them are in the game's data, so that a game that hides its code has them too. */
+/* What leads to the core. All of them are in the game's data, so that a game that hides its code has them too. The one
+ * for the sound is missing when another tool has it, such as a radio: then the menu is silent, and the rest works. */
 struct Slots {
     Slot render;
     Slot image;
-    Slot sound;
+    std::optional<Slot> sound;
     Slot pad;
     Slot script;
 };
@@ -90,8 +91,7 @@ std::optional<Slots> readSlots(const Game &game) {
     const std::optional<Slot> pad = readSlot(game, "controller", addresses::padSlot);
     const std::optional<Slot> script = readSlot(game, "script", addresses::scriptSlot);
     if (!render || !image || !sound || !pad || !script || !isExpected(game, *render, addresses::acquireRoutine) ||
-        !isExpected(game, *image, addresses::imageRoutine) || !isExpected(game, *sound, addresses::soundRoutine) ||
-        !isExpected(game, *script, addresses::scriptRoutine)) {
+        !isExpected(game, *image, addresses::imageRoutine) || !isExpected(game, *script, addresses::scriptRoutine)) {
         return std::nullopt;
     }
     if (!isImportLoaded(pad->routine, game.base, game.address(addresses::padStub))) {
@@ -101,7 +101,17 @@ std::optional<Slots> readSlots(const Game &game) {
     if (isInImage(game.base, pad->routine)) {
         log("hooks: another tool reads the controller at ", Hex{pad->routine}, ", it stays in use");
     }
-    return Slots{.render = *render, .image = *image, .sound = *sound, .pad = *pad, .script = *script};
+    const bool hasSound = isExpected(game, *sound, addresses::soundRoutine);
+    if (!hasSound) {
+        log("hooks: another tool makes sounds there, so the menu has none");
+    }
+    return Slots{
+        .render = *render,
+        .image = *image,
+        .sound = hasSound ? sound : std::nullopt,
+        .pad = *pad,
+        .script = *script,
+    };
 }
 
 /* A slot and where it will lead. */
@@ -112,7 +122,7 @@ struct Change {
     [[nodiscard]] Patch patch() const { return slot.patchTo(trampoline); }
 };
 
-using Changes = std::array<Change, 5>;
+using Changes = std::vector<Change>;
 
 /* Writes the trampolines, which nothing leads to yet. */
 std::optional<Changes> prepareChanges(const Game &game, const LoadedCore &core) {
@@ -124,13 +134,15 @@ std::optional<Changes> prepareChanges(const Game &game, const LoadedCore &core) 
     TrampolineWriter trampolines(core.trampolines);
     /* The scripts come last, as the menu does nothing without them. Their tick comes after the routine and leaves its
      * result alone, as the one of the render hook does. */
-    const Changes changes = {{
+    Changes changes = {
         {render, trampolines.add(renderTrampoline(render.routine, core.render))},
         {image, trampolines.add(imageTrampoline(image.routine, core.image))},
-        {sound, trampolines.add(soundTrampoline(sound.routine, core.sound))},
-        {pad, trampolines.add(padTrampoline(pad.routine, core.externalPad, core.pad))},
-        {script, trampolines.add(renderTrampoline(script.routine, core.tick))},
-    }};
+    };
+    if (sound) {
+        changes.push_back({*sound, trampolines.add(soundTrampoline(sound->routine, core.sound))});
+    }
+    changes.push_back({pad, trampolines.add(padTrampoline(pad.routine, core.externalPad, core.pad))});
+    changes.push_back({script, trampolines.add(renderTrampoline(script.routine, core.tick))});
     if (!trampolines.write(game.process)) {
         log("hooks: could not write the trampolines");
         return std::nullopt;
@@ -198,7 +210,7 @@ std::optional<Hooks> installHooks(const Game &game, const LoadedCore &core) {
     if (!applyAll(game.process, patches)) {
         return std::nullopt;
     }
-    log("hooks: script, controller, render, image and sound in place");
+    log("hooks: ", patches.size(), " in place");
     return Hooks(game.process, std::move(patches));
 }
 
@@ -226,7 +238,7 @@ std::optional<Hooks> installDataHooks(const Game &game, const LoadedCore &core) 
         }
         return std::nullopt;
     }
-    log("hooks: script, controller, render, image and sound in place");
+    log("hooks: ", patches.size(), " in place");
     return Hooks(process, std::move(patches));
 }
 

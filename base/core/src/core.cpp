@@ -10,6 +10,7 @@
 #include "core/keyboard.hpp"
 #include "core/language.hpp"
 #include "core/leaving.hpp"
+#include "core/link.hpp"
 #include "core/movement.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
@@ -22,6 +23,7 @@
 #include "core/render.hpp"
 #include "core/script_slot.hpp"
 #include "core/search.hpp"
+#include "core/second_pad.hpp"
 #include "core/shortcuts.hpp"
 #include "core/spawn.hpp"
 #include "core/store.hpp"
@@ -456,6 +458,8 @@ void runFrame() {
     updatePace();
     readInput();
     updatePlay();
+    updateSecondPad();
+    updateLink(frameTime);
     updateKeyboard();
 
     /* The open menu takes over the controller, so it may only be open while it is on screen. */
@@ -682,6 +686,8 @@ void startCore(const Host *host) {
     resetWheel();
     resetApi();
     resetExternalPad();
+    resetSecondPad();
+    resetLink();
     resetScriptSlot();
     resetLeaving();
     waitsForRelease = false;
@@ -738,6 +744,7 @@ void ol_core_external_pad(GamePad *read, int32_t controllerId) {
     /* Without a controller the game stands still, and then no other hook may start the core. */
     if (startup.load() == Startup::Done || (!read->isConnected && ensureStarted())) {
         addExternalPad(*read, controllerId);
+        sharePad(*read, controllerId, pad.id.load());
         hidePulls(*read, controllerId);
     }
 }

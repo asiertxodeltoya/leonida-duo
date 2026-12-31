@@ -1,6 +1,6 @@
 # The controller and the keyboard
 
-`input.hpp`, `keyboard.hpp`
+`input.hpp`, `second_pad.hpp`, `link.hpp`, `keyboard.hpp`
 
 `padInput()` is the controller in this frame.
 
@@ -41,6 +41,65 @@ void drift() {
     natives::sceneFocus.call(place, Vec3{});
 }
 ```
+
+## A second person
+
+The game reads the controllers of all users who are signed in on the console. `sharePads(PadSharing::Separate)` keeps the
+second one from the game and the menu, and gives it to you:
+
+```cpp
+void playTogether() {
+    if (secondPad().isPressed(buttons::square)) {
+        Player::current().heal();
+    }
+}
+
+const Feature helperFeature = {
+    .init = [] { sharePads(PadSharing::Separate); },
+    .frame = playTogether,
+    .stop =
+        [] {
+            sharePads(PadSharing::Off);
+            return true;
+        },
+};
+```
+
+With `PadSharing::Swapped`, the two trade places: the second person has the game and the menu, and `secondPad()` is the
+first controller. The first one is the one that the menu listened to when the sharing began. `hasSecondPad()` tells
+whether there are two. When one of them is switched off, the other one gets the game after a moment.
+
+## Other consoles
+
+`link.hpp` connects up to four consoles that run the same menu. Each sends its newest message, and reads those of the
+others:
+
+```cpp
+struct Wave {
+    uint32_t count;
+};
+
+uint32_t ownWaves;
+
+void shareWaves() {
+    if (linkStatus() != LinkStatus::Connected) {
+        return;
+    }
+    sendToPlayers(Wave{.count = ownWaves});
+    for (int32_t player = 0; player < mostPlayers; player++) {
+        if (Wave theirs; readFromPlayer(player, theirs) != 0 && theirs.count > ownWaves) {
+            showHelp({"Player {1} waves.", player + 1});
+        }
+    }
+}
+
+constexpr Item linkItems[] = {
+    Action("Be the host", [] { openLink({.role = LinkRole::Host}); }),
+    Action("Leave", closeLink),
+};
+```
+
+[LINK.md](../LINK.md) tells how it works.
 
 ## Typing a text
 

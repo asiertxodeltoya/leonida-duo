@@ -40,7 +40,7 @@ class PersonSpawner {
         if (pacedFrames() - started_ > waitFrames) {
             finish(Person());
         } else if (step_ == Step::LoadingModel && isModelLoaded(request_.model)) {
-            outfit_ = Outfit::startLoading(request_.model, 0);
+            outfit_ = Outfit::startLoading(request_.model, request_.outfit);
             if (outfit_) {
                 step_ = Step::LoadingOutfit;
             } else {

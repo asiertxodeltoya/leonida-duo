@@ -1,0 +1,54 @@
+#pragma once
+
+#include "coop/cast.hpp"
+#include "ol/link.hpp"
+
+/* What each console tells the others about its player, many times per second. Both have the same menu, or they would
+ * not be connected. */
+struct PeerState {
+    enum Flags : uint32_t {
+        Alive = 1U << 0U,
+        Riding = 1U << 1U, /* in or on a vehicle */
+        Away = 1U << 2U,   /* in a cutscene, or on the way to another place */
+        Fighting = 1U << 3U, /* with their hands */
+    };
+
+    float position[3];
+    float velocity[3];
+    float forward[2];
+    uint64_t model;  /* one in castGroups */
+    uint32_t outfit; /* one of its variants, or 0 */
+    uint32_t flags;
+    uint32_t jumps; /* how many so far */
+    char name[16];  /* as they typed it, or empty */
+    uint8_t opponent; /* whom they fight: the number of a player, or anything else for nobody who is known here */
+    uint8_t unused;
+    uint16_t minutes; /* the time of day where they are, since midnight */
+    /* How much they hurt each player so far, in thousandths of a full health. It goes on after the highest number at
+     * 0, and only ever grows, so that nothing is lost with a message. */
+    uint16_t harm[ol::mostPlayers];
+
+    static constexpr uint8_t nobody = 0xff;
+    static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */
+
+    [[nodiscard]] bool is(Flags flag) const { return (flags & flag) != 0; }
+    [[nodiscard]] ol::Vec3 place() const { return {.x = position[0], .y = position[1], .z = position[2]}; }
+    [[nodiscard]] ol::Vec3 way() const { return {.x = velocity[0], .y = velocity[1], .z = velocity[2]}; }
+
+    /* Whether all of it can be true. It comes from another console, so nothing is certain. */
+    [[nodiscard]] bool makesSense() const;
+};
+
+static_assert(sizeof(PeerState) == 80, "tools/coop_friend.py has the same");
+
+struct OwnLook {
+    const char *name;
+    uint64_t model; /* one in castGroups, or 0 for the protagonist that is played */
+    uint32_t outfit;
+};
+
+/* Of the player on this console. What they do to the others is left empty. */
+PeerState ownState(uint32_t jumps, const OwnLook &look);
+
+/* Without what the game would take for a code. */
+bool isPlainName(const char *name, size_t size);

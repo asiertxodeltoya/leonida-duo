@@ -235,7 +235,7 @@ $(eval $(call TEST_BINARY,menu,$(TEST_CORE) $(SUPPORT) $(MENU_SRC) $(THEMES_SRC)
 $(eval $(call TEST_BINARY,loader,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp relocations.cpp song.cpp \
     byte_stream.cpp tag_text.cpp song_tags.cpp mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp \
     station_list.cpp record_picture.cpp jpeg_reader.cpp code_hooks.cpp page_tables.cpp \
-    shared_memory.cpp http_message.cpp socket.cpp http_server.cpp menu_api.cpp external_input.cpp \
+    shared_memory.cpp http_message.cpp socket.cpp http_server.cpp menu_api.cpp external_input.cpp link_protocol.cpp link.cpp \
     block_decoder.cpp picture.cpp loader_lock.cpp files.cpp inflate.cpp png_reader.cpp picture_fit.cpp \
     toml.cpp theme_text.cpp theme_folder.cpp themes.cpp language_text.cpp languages.cpp update.cpp) \
     $(addprefix base/core/src/,text.cpp translation.cpp) base/tests/support/main.cpp \

@@ -1,59 +1,69 @@
-# OpenLeonidaMenu
+# Leonida Duo
 
-An open-source base for making your own in-game menu for **Miami Simulator 6** story mode on a jailbroken PS5.
-It loads into the running game, draws a menu with the game's own fonts and icons, and gives you a
-small C++ API for pages, game memory, natives, on-screen text and saved settings.
+Story co-op for **Miami Simulator 6** on jailbroken PS5s. Up to four people play on their own consoles, each with their
+own game and camera, or two on one console with two controllers.
 
-![The main menu, the settings and the layout page of the base](base/docs/images/menu.png)
+> **Early work.** Online, you see each other walk, run, jump and fight around the city, and can hurt each other.
+> Vehicles and missions are not shared yet, and everybody has their own traffic and people on the streets. Only for your own console and game, in story mode. Back up your save first.
 
-- **Supported:** `PPSA01547` and `PPSA38500`, game versions `01.002.001` and `01.003.001`.
-- **License:** MIT, see `LICENSE`.
+- **Supported:** `PPSA01547` and `PPSA38500`, game version `01.003.001`.
+- **No server:** the consoles talk directly to each other, and never to PSN. See [LINK.md](base/docs/LINK.md).
 
-> For your own console and game, in single player only. Back up your story save first.
+## On several consoles
 
-## Two parts
+All need the same version of the game and of this mod.
 
-| Folder | What it is |
+1. The host opens the menu with **R3 + D-pad Right**, then **Co-op Menu > Online > Be the host**, and tells their
+   friends the address of the console and the code.
+2. Each friend types both on the same page and chooses **Join the host**.
+3. **Go to a friend** brings you to one of them, and to the next one each time.
+
+What you do to a friend hurts them on their console, and they can die of it. **Friends can hurt me** switches that off
+for you, such as for a mission. The others go by the clock of the host, unless they switch off **Time of the host**.
+
+Everybody can type a name, and choose whom the others see: about 780 characters of the story and its missions, each with
+the ready-made outfits that the game has for them. You see yourself like that too, or not, as you like. The game still
+takes you for Jason or Lucia, so the story goes on.
+
+At home, the address is the one that the console shows in its network settings. Over the internet it is the public
+address of the host, whose router has to send UDP port 8116 to the console. Only give it to somebody you trust.
+
+Only the host needs the open port. To try it with a single console, `python tools/coop_friend.py <address> <code>` plays
+a friend on a computer, and three of them with `--friends 3`. With `--fights` they hit you.
+
+## On one console
+
+In missions with both protagonists, the second player gets the partner that the story already has there. In all others,
+the mod makes the missing one. Both share one screen.
+
+1. Sign in a second user on the console and give them a controller.
+2. Send `build/leonida-duo.elf` to the console and load the story.
+3. Open the menu with **R3 + D-pad Right**, then **Co-op Menu > Second player**.
+
+| Second controller | |
 |---|---|
-| `base/` | Loading, drawing, controls, the API, offsets and tests. A fork leaves this alone, so it can take updates without conflicts. |
-| `menu/` | The menu itself: name, version, pages, features, colors, images. A fork changes anything here. |
+| Left stick | walk and run |
+| Cross | sprint |
+| Square | jump |
+| Triangle | get into the player's vehicle, or out of it |
 
-To make your own menu, start with [base/docs/FORKING.md](base/docs/FORKING.md).
+**Swap characters** gives the protagonist to the second player, and the other one to you.
 
-## Demo
-
-This branch has only the few pages every menu needs. For a complete menu made with it, see the
-[`leonida-menu`](https://github.com/jamesst20/OpenLeonidaMenu/tree/leonida-menu) branch: vehicles, weapons,
-teleports, weather, bodyguards and much more. It is a good place to look for examples.
+OpenLeonidaMenu and this mod cannot be in the game together. Sending this one takes the place of OpenLeonidaMenu, which
+stays out until the game is restarted without this mod. Radio 305 can stay: then this menu makes no sounds of its own.
 
 ## Build
 
-You need `clang`, `ld.lld`, `llvm-objcopy` and `llvm-nm` (LLVM), Python 3.9 or newer, and for the
-payload the PS5 payload SDK in `/opt/ps5-payload-sdk` or wherever `PS5_PAYLOAD_SDK` points.
-
 ```sh
-make                              # build/openleonida.elf, with debug information
-make release                      # a build to give away, in build/release/
-make deploy PS5_HOST=<address>    # build it and send it to the console, port 9021
-make test                         # run the tests on your computer
-make check                        # everything that must pass before a commit
-make help                         # the other commands
+make          # build/leonida-duo.elf; needs LLVM and the PS5 payload SDK
+make test     # runs the tests on your computer
 ```
 
-On macOS, put Homebrew's LLVM on the path first: `export PATH="$PATH:/opt/homebrew/opt/llvm/bin"`.
-`make check` also needs `clang-format`, `clang-tidy` and `ruff`.
+## Credits
 
-You can send the payload before starting the game or while playing. A notification shows that it is
-running. It waits for story mode, then the game shows which buttons open the menu: **R3 + D-pad Right**
-unless changed in the settings. The log and settings are in `/data/openleonida/` on the console.
+- [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) by jamesst20 (MIT) is the base: the loader, the menu,
+  the API, and most of what this knows about the game. See [base/docs](base/docs) for how it all works.
+- The names of the game's functions are from the NativeDB of ScriptHook VI (CC BY 4.0).
+- 4PlayersCoop for PC showed that the game's own walking tasks can be steered with a controller. None of its code is used.
 
-## More
-
-- [FORKING.md](base/docs/FORKING.md): make your own menu, with an example, and keep it up to date
-- [API.md](base/docs/API.md): what a page or feature can use
-- [OFFSETS.md](base/docs/OFFSETS.md): game addresses, and supporting another game version
-- [LOADER.md](base/docs/LOADER.md): how the menu gets into the game
-- [RENDERING.md](base/docs/RENDERING.md): how it is drawn
-- [HTTP_API.md](base/docs/HTTP_API.md): using the menu from an app, a web page or a script
-- [EXTERNAL_INPUT.md](base/docs/EXTERNAL_INPUT.md): playing with a program instead of a controller
-- [NATIVES.md](base/docs/NATIVES.md) and [HOOKS.md](base/docs/HOOKS.md): facts about the game
+License: MIT, see `LICENSE`.

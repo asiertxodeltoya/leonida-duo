@@ -96,6 +96,7 @@ struct PersonRequest {
     uint64_t model = 0;
     Vec3 position; /* of the middle, a metre above the ground */
     Vec3 forward;
+    uint32_t outfit = 0; /* one of the variants of the model: see Outfit */
 };
 
 /* Gets an empty person when it did not work. */
