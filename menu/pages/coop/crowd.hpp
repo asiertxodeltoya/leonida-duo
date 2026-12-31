@@ -50,6 +50,7 @@ class Crowd {
         ol::Vec3 place;
         ol::Vec3 way;
         float silence = 0.0F; /* seconds since the last move */
+        float age = 0.0F;     /* seconds since the first time that the host said this place */
         ol::Entity entity;
         Mirror mirror;
         int32_t health = 0; /* when they were last looked at, or 0 for not yet */

@@ -250,7 +250,8 @@ void Shepherd::writeMove(StreetMove &move, const Shared &shared, const Vec3 &ori
 void Shepherd::write(Street &street) {
     constexpr float eachPart = 0.04F; /* seconds */
     if (untilPart_ <= 0.0F) {
-        untilPart_ = eachPart;
+        /* With what the last one was late, or each would wait for a whole frame more. */
+        untilPart_ = untilPart_ > -eachPart ? untilPart_ + eachPart : 0.0F;
         const Player player = Player::current();
         const Vec3 origin = player.position();
         part_ = {};

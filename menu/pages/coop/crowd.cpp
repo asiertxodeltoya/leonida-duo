@@ -73,8 +73,14 @@ void Crowd::read(const Street &news) {
         }
         extra->move = move;
         extra->silence = 0.0F;
-        extra->place = center_ + unpackVector(move.place);
-        extra->way = unpackVector(move.way);
+        const Vec3 place = center_ + unpackVector(move.place);
+        const Vec3 way = unpackVector(move.way);
+        /* The host says each part more than once. By then they are further on, and must not be pulled back. */
+        if ((place - extra->place).lengthSquared() > 0.0F || (way - extra->way).lengthSquared() > 0.0F) {
+            extra->age = 0.0F;
+        }
+        extra->place = place;
+        extra->way = way;
     }
     for (int32_t i = 0; i < news.lookCount; i++) {
         const StreetLook &look = news.looks[i];
@@ -265,7 +271,7 @@ void Crowd::drive(Extra &extra) {
         log("[street] drives away with a vehicle of the host");
         return;
     }
-    const float ahead = extra.silence < longestGuess ? extra.silence : longestGuess;
+    const float ahead = extra.age < longestGuess ? extra.age : longestGuess;
     glide(vehicle, extra.place + (extra.way * ahead), extra.way, unpackTurn(extra.move.turn));
 }
 
@@ -361,7 +367,7 @@ void Crowd::act(Extra &extra, List<const Person> players) {
     state.forward[1] = forward.y;
     extra.mirror.beOneOfMany();
     const bool isFighting = extra.move.is(StreetMove::Fighting) && extra.move.opponent < players.size();
-    extra.mirror.follow(person, state, extra.silence, isFighting ? players[extra.move.opponent] : Person());
+    extra.mirror.follow(person, state, extra.age, isFighting ? players[extra.move.opponent] : Person());
 }
 
 void Crowd::tellCount() {
@@ -405,6 +411,7 @@ void Crowd::update(const Street *news, List<const Person> players) {
             continue;
         }
         extra.silence += frameSeconds();
+        extra.age += frameSeconds();
         if (extra.silence > isGone) {
             remove(extra);
         } else if (!extra.entity) {
