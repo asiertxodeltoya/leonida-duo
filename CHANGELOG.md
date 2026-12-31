@@ -8,7 +8,10 @@ a computer. "Console" means a real PS5: say whether a real friend was there or `
 
 The work of jorcer05, on top of 0.9.2. All consoles need this version, as the messages changed.
 
-**What:** whoever drives makes the traffic, and not always the host.
+**What:** whoever drives makes the traffic, and not always the host. And friends see more of what a player does: shots,
+crouching, fishing, eating and drinking, animations, and blows at people on the street.
+
+### Traffic
 
 - Whoever drives sees the streets of their own game, so no car comes late and pops up in front of them.
 - Those who ride along see copies of the streets of the driver. Also the host, when they are a passenger of a guest.
@@ -26,7 +29,7 @@ the game makes them for the place and the view of the host. Sending them sooner 
   be so for half a second before it changes.
 - `HostMessage` is `StreetMessage` now, and `GuestMessage` is `PlayerMessage`. Whoever others follow sends the first
   one, and all others the second one, also the host.
-- `StreetMessage` has the place of the own vehicle too. So it has 31 moves instead of 32, and is 1024 bytes, which is all
+- `StreetMessage` has the place of the own vehicle too. So it has 30 moves instead of 32, and is 1024 bytes, which is all
   there is room for. The parts of the vehicle do not fit: the driver says them for a second before, and again when they
   change the vehicle or somebody joins.
 - The ids of people and vehicles are different ones for each player.
@@ -49,6 +52,37 @@ does not tell about the streets there any more. All of `make test`, `texts-check
 - Two players who drive two cars have different traffic, so one may see the other drive through a car.
 - A car that the host left does not stay visible for the others while a guest drives the host around.
 - Passengers still see cars pop up.
+
+### What friends do
+
+**Why:** a player shot, and nobody else saw it.
+
+**How:** `deeds` (new) is both sides of it. `PeerState` has 24 bytes more: what they do, how many shots they fired, where
+they aim, and whom on the street they fight.
+
+- **Shots:** the one who stands for the friend fires a real bullet of the same weapon, with the native `bullet`. It does
+  1 point of harm, as the console of the shooter tells what it really hurts. Also from a vehicle. No launchers and
+  nothing thrown, as an explosion would hurt people a second time.
+- **Crouching:** with what "Stay crouched" uses, which is in `common/crouch` now.
+- **Fishing and binoculars:** by what they hold, with `ped_do`.
+- **Eating, drinking, smoking:** when there is one less in the bag. Nothing tells which animation the game plays, so
+  others see the usual one for 6 seconds. `stand_eat` is a guess: if the game has no such thing, they drink instead.
+- **Animations of the menu,** and those of the game that are in the lists of the menu, such as sitting somewhere.
+- **Blows at people on the street:** the one who stands for the friend fights the same person. They do no harm of their
+  own.
+- What comes from another console is only played when this menu has it in its lists.
+- `coop_friend.py` has `--shoots` and `--does stand_fishing`.
+
+**Tests:** four new ones in `test_coop.cpp`, and one in `test_streets.cpp`.
+
+**Console:** not tried yet. Look at: shots from standing, running and a car; whether people here lose more health than
+they should; whether the weapon is in their hands in time; eating (the guess), and fishing.
+
+**Open:**
+
+- They do not raise the gun to aim. No native for that is known, and finding it needs the game's own file.
+- Grenades, rockets, reloading, phone calls, and what is special to a mission or a shop are not shown.
+- While a friend fights somebody on the street, the blows of a second player at the same person may not count.
 
 ## 0.9.2
 

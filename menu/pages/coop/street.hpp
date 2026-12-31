@@ -56,7 +56,7 @@ struct Ride {
 
 struct Street {
     static constexpr int32_t mostLooks = 5;
-    static constexpr int32_t mostMoves = 31;
+    static constexpr int32_t mostMoves = 30;
 
     float origin[3];
     uint8_t lookCount;
@@ -121,7 +121,7 @@ static_assert(sizeof(StreetLook) == 24, "tools/coop_friend.py has the same");
 static_assert(sizeof(StreetMove) == 24, "tools/coop_friend.py has the same");
 static_assert(sizeof(StreetMessage) == 1024, "tools/coop_friend.py has the same");
 static_assert(sizeof(OwnVehicle) == 752, "tools/coop_friend.py has the same");
-static_assert(sizeof(PlayerMessage) == 928, "tools/coop_friend.py has the same");
+static_assert(sizeof(PlayerMessage) == 952, "tools/coop_friend.py has the same");
 
 /* Where the front and the right side of something point. */
 struct StreetTurn {

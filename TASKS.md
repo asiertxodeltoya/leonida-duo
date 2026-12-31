@@ -13,7 +13,8 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | All of OpenLeonidaMenu, with buttons of its own | A | not there: `menu/tree`, `menu/common`, `base/core` | in 0.9.0, not tried on a console yet |
 | Its changes of looks and clothes, shown to friends | | `disguise`, `peer` | free |
 | Parked vehicles of the host | | `shepherd`, `crowd` | free: they are different ones on each console |
-| Weapons: aiming, and shots that are seen (`arms` already puts the right one in their hands) | | `arms` | free |
+| Shots, crouching, fishing, eating and other things that friends do | jorcer05 | `deeds` (new), `companion` | in 0.10.0, not tried on a console yet |
+| Weapons: the pose of aiming, what is thrown, and what explodes | | `deeds` | free: the native for aiming is not found yet |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
 | Weather of the host | | `weather` (new) | free |
 | Missions: tell which one the host plays, start it for all | | `missions` (new) | free |

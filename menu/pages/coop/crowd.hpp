@@ -36,6 +36,10 @@ class Crowd {
     /* One of the vehicles, or an empty one. */
     [[nodiscard]] ol::Vehicle vehicle(uint16_t id) const;
 
+    /* The same for people. */
+    [[nodiscard]] uint16_t idOf(const ol::Person &person) const;
+    [[nodiscard]] ol::Person person(uint16_t id) const;
+
     /* Whether the player drives away with a vehicle, and the host has not understood it yet. */
     [[nodiscard]] bool isTaking() const { return taken_ != 0; }
 

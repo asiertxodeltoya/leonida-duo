@@ -448,3 +448,21 @@ Vehicle Shepherd::vehicle(uint16_t id) const {
     }
     return {};
 }
+
+uint16_t Shepherd::idOf(const Person &person) const {
+    for (int32_t i = mostVehicles; person && i < most; i++) {
+        if (shared_[i].look.id != 0 && shared_[i].entity == person) {
+            return shared_[i].look.id;
+        }
+    }
+    return 0;
+}
+
+Person Shepherd::person(uint16_t id) const {
+    for (int32_t i = mostVehicles; id != 0 && i < most; i++) {
+        if (shared_[i].look.id == id) {
+            return Person(shared_[i].entity.handle());
+        }
+    }
+    return {};
+}

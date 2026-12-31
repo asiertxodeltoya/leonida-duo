@@ -12,6 +12,8 @@ struct PeerState {
         Away = 1U << 2U,      /* in a cutscene, or on the way to another place */
         Fighting = 1U << 3U,  /* with their hands */
         OnMission = 1U << 4U, /* only said by the host */
+        Aiming = 1U << 5U,
+        Crouching = 1U << 6U,
     };
 
     float position[3];
@@ -31,6 +33,12 @@ struct PeerState {
     uint32_t given[ol::mostPlayers]; /* dollars that each player got from them so far, as above */
     uint32_t weapon; /* in their hands, or 0 */
     uint32_t waypoint; /* that they set on the map, see packWaypoint, or 0 */
+    /* What they do, see deeds.hpp: the file of an animation and the clip in it, or 0 and a thing to do, or twice 0. */
+    uint32_t act[2];
+    uint16_t shots; /* how many so far */
+    int16_t aim[3]; /* where they aim or shot last, in centimetres from them */
+    uint16_t foe;   /* somebody on the streets whom they fight, by the id there, or 0 */
+    uint16_t unused[3];
 
     static constexpr uint8_t nobody = 0xff;
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */
@@ -43,7 +51,7 @@ struct PeerState {
     [[nodiscard]] bool makesSense() const;
 };
 
-static_assert(sizeof(PeerState) == 104, "tools/coop_friend.py has the same");
+static_assert(sizeof(PeerState) == 128, "tools/coop_friend.py has the same");
 
 struct OwnLook {
     const char *name;

@@ -243,4 +243,26 @@ constexpr Item items[] = {
 
 Page thingsToDoPage = {.title = "Things to do", .opened = openThings, .keepsRows = true};
 const Page facePage = {.title = "Face & walk", .items = items};
+uint32_t thingNamed(const char *name) {
+    for (const CatalogGroup &group : thingsToDo) {
+        for (const CatalogEntry &entry : group.entries) {
+            if (entry.name == name) { /* the same text, not just an equal one */
+                return static_cast<uint32_t>(entry.id);
+            }
+        }
+    }
+    return 0;
+}
+
+bool isThingToDo(uint32_t thing) {
+    for (const CatalogGroup &group : thingsToDo) {
+        for (const CatalogEntry &entry : group.entries) {
+            if (thing != 0 && entry.id == thing) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 const Feature behaviourFeature = {.settings = settings, .frame = frame};

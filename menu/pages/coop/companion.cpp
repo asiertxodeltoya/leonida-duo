@@ -68,6 +68,7 @@ void Companion::prepare(const Person &person) {
     walker_.forget();
     mirror_.forget();
     arms_ = {};
+    replay_.forget();
     isHidden_ = false;
     isRiding_ = false;
     isInvincible_ = false;
@@ -344,6 +345,10 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
         mirror_.forget();
         if (!isGone) {
             sit(company);
+            if (state.is(PeerState::Aiming)) {
+                arms_.hold(person_, state.weapon);
+            }
+            replay_.shoot(person_, state);
         }
         return;
     }
@@ -356,7 +361,14 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
         menu::natives::entityOnlyHurtByPlayer.call(person_, true, 0);
     }
     measureHarm();
+    if (replay_.act(person_, state)) {
+        arms_.hold(person_, 0); /* they have something else in their hands */
+        mirror_.forget();
+        return;
+    }
     arms_.hold(person_, state.weapon);
+    replay_.crouch(person_, state.is(PeerState::Crouching));
+    replay_.shoot(person_, state);
     mirror_.follow(person_, state, age, company.opponent);
 }
 

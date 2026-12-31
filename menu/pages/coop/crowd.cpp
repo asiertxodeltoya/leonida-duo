@@ -610,6 +610,20 @@ uint16_t Crowd::idOf(const Vehicle &vehicle) const {
     return 0;
 }
 
+uint16_t Crowd::idOf(const Person &person) const {
+    for (const Extra &extra : extras_) {
+        if (person && extra.look.kind == StreetLook::Person && extra.entity == person) {
+            return extra.move.id;
+        }
+    }
+    return 0;
+}
+
+Person Crowd::person(uint16_t id) const {
+    const Extra *const extra = find(id);
+    return extra && extra->look.kind == StreetLook::Person ? Person(extra->entity.handle()) : Person();
+}
+
 void Crowd::release() {
     if (!isShown_) {
         return;

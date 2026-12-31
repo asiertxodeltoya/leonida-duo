@@ -3,6 +3,7 @@
 #include "coop/cast.hpp"
 #include "coop/chase.hpp"
 #include "coop/crowd.hpp"
+#include "coop/deeds.hpp"
 #include "coop/disguise.hpp"
 #include "coop/friend.hpp"
 #include "coop/garage.hpp"
@@ -56,12 +57,15 @@ uint32_t vehicleToldTo;              /* a bit for each player */
 uint16_t taken[mostPlayers]; /* the id of a vehicle that each player drives away with, or 0 */
 float ownTakenFor;           /* seconds since somebody drove away with the one of this player */
 Garage garage;
+Deeds deeds;              /* of the player here */
+Person foes[mostPlayers]; /* on the streets of this console, whom those who stand for the friends cannot hurt */
 Loot loot;
 Chase chase;
 Passenger passenger;
 Marks marks;
 
 void shield(const Person &player);
+void shieldFoes();
 
 /* --- How this player looks ------------------------------------------------------------------- */
 
@@ -178,6 +182,7 @@ void leaveFriends() {
     for (Friend &each : friends) {
         each.leave();
     }
+    shieldFoes();
     shield({});
     wasConnected = false;
 }
@@ -313,7 +318,39 @@ Person opponentOf(int32_t player) {
     if (opponent == ownPlayer()) {
         return Player::current();
     }
-    return opponent < mostPlayers && opponent != player ? friends[opponent].person() : Person();
+    if (opponent < mostPlayers && opponent != player) {
+        return friends[opponent].person();
+    }
+    if (isGun(fighter.state().weapon)) {
+        return {}; /* they would shoot by themselves */
+    }
+    const Person foe = shepherd.person(fighter.state().foe);
+    return foe ? foe : crowd.person(fighter.state().foe);
+}
+
+/* The friends tell how much they hurt them, so their blows here must not do it a second time. */
+void shieldFoes() {
+    constexpr uint32_t each = 60; /* frames: the game forgets it */
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        const Friend &fighter = friends[i];
+        const bool fights = fighter.isKnown() && fighter.state().is(PeerState::Fighting);
+        const Person foe = fights ? shepherd.person(fighter.state().foe) : Person();
+        const bool isNew = foe != foes[i];
+        if (isNew && foes[i]) {
+            menu::natives::entityHurtByGroup.call(foes[i], true, groupOfPlayer);
+        }
+        if (foe && (isNew || frameNumber() % each == 0)) {
+            menu::natives::entityHurtByGroup.call(foe, false, groupOfPlayer);
+        }
+        foes[i] = foe;
+    }
+}
+
+/* Somebody on the streets, by their id there, or 0. */
+uint16_t foeOfPlayer(const Player &player) {
+    const auto target = menu::natives::pedMeleeTarget.call<Person>(player);
+    const uint16_t id = shepherd.idOf(target);
+    return id != 0 ? id : crowd.idOf(target);
 }
 
 uint8_t opponentOfPlayer(const Player &player) {
@@ -422,7 +459,9 @@ void sendOwnState() {
     if (menu::natives::pedInMelee.call<bool>(player)) {
         state.flags |= PeerState::Fighting;
         state.opponent = opponentOfPlayer(player);
+        state.foe = state.opponent == PeerState::nobody ? foeOfPlayer(player) : uint16_t{0};
     }
+    deeds.tell(state);
     for (int32_t i = 0; i < mostPlayers; i++) {
         state.harm[i] = harmDone[i];
         state.given[i] = loot.given(i);
@@ -700,6 +739,7 @@ void update() {
         takeHarm(player, each.harmTaken());
     }
     shield(isAnybodyKnown() ? Player::current() : Person());
+    shieldFoes();
     if (isConnected) {
         handOver();
         updateStreets();
@@ -872,6 +912,10 @@ const Feature onlineFeature = {
             crowd.forget();
             shepherd.forget();
             garage.forget();
+            deeds.forget();
+            for (Person &foe : foes) {
+                foe = {};
+            }
             loot.forget();
             chase.forget();
             passenger.forget();

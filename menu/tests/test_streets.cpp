@@ -1601,6 +1601,35 @@ TEST(theHostRidesWithAGuest) {
     CHECK_EQUAL(framesOf(2, buttons::padLeft) & buttons::padLeft, 0U);
 }
 
+TEST(aFriendFightsSomebodyOnTheStreet) {
+    playOnline("Be the host", 0);
+    using HurtByGroup = test::Recorded<menu::natives::entityHurtByGroup>;
+    HurtByGroup::use();
+    const int32_t victim = putPerson(1.0F);
+    PlayerMessage message = {};
+    message.player = alexAt(2.0F, 0);
+    const auto framesOf = [&](int32_t count) {
+        for (int32_t i = 0; i < count; i++) {
+            deliver(message, 1);
+            test::frame();
+        }
+    };
+    framesOf(100);
+    CHECK_EQUAL(Attack::count, 0);
+    CHECK_EQUAL(said<StreetMessage>().street.total, 1);
+    message.player.foe = said<StreetMessage>().street.looks[0].id;
+    message.player.flags |= PeerState::Fighting;
+    framesOf(40);
+    CHECK_EQUAL(Attack::count, 1);
+    CHECK(Attack::argument<Handle>(2) == handleOf(victim));
+    framesOf(60);
+    CHECK_EQUAL(HurtByGroup::args[2].u, 0U);
+    message.player.flags = PeerState::Alive;
+    HurtByGroup::use();
+    framesOf(1);
+    CHECK(HurtByGroup::argument<Handle>(0) == handleOf(victim) || HurtByGroup::count > 1);
+}
+
 TEST(theHostSeesTheStreetsOfTheDriver) {
     playOnline("Be the host", 0);
     test::putRest(needs<menu::natives::pedDriveAround, menu::natives::pedWander>);

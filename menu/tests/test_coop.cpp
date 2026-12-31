@@ -15,6 +15,8 @@
 #include "core/person_look.hpp"
 #include "core/spawn_abi.hpp"
 #include "ol/ol.hpp"
+#include "self/self.hpp"
+#include "weapon/weapon.hpp"
 
 #include <cstring>
 #include <string>
@@ -532,6 +534,11 @@ PeerState friendAt(const Vec3 &position, const Vec3 &velocity = {}, const char *
         .given = {},
         .weapon = 0,
         .waypoint = 0,
+        .act = {},
+        .shots = 0,
+        .aim = {},
+        .foe = 0,
+        .unused = {},
     };
     std::strcpy(state.name, name);
     return state;
@@ -883,6 +890,129 @@ TEST(tellsWhomThePlayerFights) {
     meleeTarget = Entities::handle(partnerSlot);
     framesOf(friendAt(place), 2);
     CHECK_EQUAL(ownMessage().opponent, 1);
+}
+
+/* --- Shots, and what else they do ------------------------------------------------------------- */
+
+namespace {
+
+using Bullet = test::Recorded<menu::natives::bullet>;
+using Shooting = test::Recorded<menu::natives::pedShooting>;
+using DoThing = test::Recorded<menu::natives::pedDo>;
+
+constexpr auto pistol = static_cast<uint32_t>(Weapon::GirardiES18);
+constexpr uint32_t fishing = textKeyOf("stand_fishing");
+uint32_t inHands; /* of everybody */
+int32_t apples;
+
+void startArmed(uint32_t weapon) {
+    startConnected();
+    test::putRest(needs<Inventory::weaponNeeds, Inventory::itemNeeds, shotNeeds, menu::natives::bullet,
+                        menu::natives::pedDo, menu::addresses::weaponFind>);
+    Bullet::use();
+    Shooting::use();
+    DoThing::use();
+    inHands = weapon;
+    test::put(
+        natives::pedCurrentWeapon,
+        +[](NativeContext *context) { *reinterpret_cast<uint32_t *>(context->args[2].u) = inHands; });
+    test::put(menu::addresses::weaponFind, +[](Weapon /*weapon*/) { return uintptr_t{1}; });
+    static InventoryData bag;
+    static const InventoryData *component[4] = {nullptr, nullptr, nullptr, &bag};
+    test::put(addresses::inventoryOf, +[](uint32_t /*number*/) { return reinterpret_cast<uintptr_t>(component); });
+    apples = 3;
+    test::put(
+        addresses::inventoryAmount, +[](const void * /*contents*/, ItemId item) {
+            return item == static_cast<ItemId>(foodItems[0].id) ? apples : 0;
+        });
+}
+
+} // namespace
+
+TEST(theShotsOfAFriendAreSeen) {
+    startArmed(pistol);
+    PeerState state = friendAt(place);
+    state.weapon = pistol;
+    state.shots = 500; /* from before */
+    state.flags |= PeerState::Aiming;
+    state.aim[1] = 2000;
+    framesOf(state, 10);
+    state.shots += 2;
+    framesOf(state, 30);
+    const int32_t first = Bullet::count; /* the first number that is known may be the 0 of friendAt */
+    state.shots += 3;
+    framesOf(state, 60);
+    CHECK_EQUAL(Bullet::count, first + 3);
+    CHECK(isAbout(Bullet::argument<Vec3>(2).y, place.y + 20.0F));
+    CHECK_EQUAL(Bullet::args[4].i, 1); /* their own console tells what it hurts */
+    CHECK_EQUAL(Bullet::args[6].u, pistol);
+    CHECK(Bullet::argument<Handle>(7) == Entities::handle(partnerSlot));
+
+    state.shots += 400; /* it counts anew */
+    framesOf(state, 60);
+    CHECK_EQUAL(Bullet::count, first + 3);
+    state.weapon = static_cast<uint32_t>(Weapon::HaunersHAT); /* it would hurt people here */
+    state.shots += 1;
+    framesOf(state, 60);
+    CHECK_EQUAL(Bullet::count, first + 3);
+}
+
+TEST(tellsTheShotsOfThePlayer) {
+    startArmed(pistol);
+    framesOf(friendAt(place), 2);
+    CHECK_EQUAL(ownMessage().shots, 0);
+    CHECK_EQUAL(ownMessage().weapon, pistol);
+    CHECK(!ownMessage().is(PeerState::Aiming));
+    Shooting::result = 1;
+    framesOf(friendAt(place), 1);
+    Shooting::result = 0;
+    framesOf(friendAt(place), 5);
+    CHECK_EQUAL(ownMessage().shots, 1);
+    CHECK(ownMessage().is(PeerState::Aiming)); /* for a moment, so that every console hears of it */
+    CHECK(ownMessage().aim[1] > 1000);
+    framesOf(friendAt(place), 60);
+    CHECK(!ownMessage().is(PeerState::Aiming));
+    CHECK_EQUAL(ownMessage().shots, 1);
+}
+
+TEST(aFriendFishes) {
+    startArmed(0);
+    PeerState state = friendAt(place);
+    state.act[1] = fishing;
+    framesOf(state, 60);
+    CHECK_EQUAL(DoThing::count, 1);
+    CHECK(DoThing::argument<Handle>(0) == Entities::handle(partnerSlot));
+    CHECK_EQUAL(DoThing::args[2].u, fishing);
+    const int32_t before = StopTasks::count;
+    const int32_t walked = GoTo::count;
+    state = friendAt(place, {.x = 1.5F});
+    state.act[1] = fishing; /* they walk away */
+    framesOf(state, 5);
+    CHECK_EQUAL(StopTasks::count, before + 1);
+    CHECK(GoTo::count > walked);
+    state = friendAt(place);
+    state.act[1] = 0x12345678; /* nothing that this menu knows */
+    framesOf(state, 30);
+    state.act[0] = 0x12345678;
+    framesOf(state, 30);
+    CHECK_EQUAL(DoThing::count, 1);
+}
+
+TEST(tellsWhatThePlayerDoes) {
+    startArmed(static_cast<uint32_t>(Weapon::FishingRod));
+    framesOf(friendAt(place), 80);
+    CHECK_EQUAL(ownMessage().act[1], fishing);
+    inHands = 0;
+    framesOf(friendAt(place), 80);
+    CHECK_EQUAL(ownMessage().act[1], 0U);
+    apples--;
+    framesOf(friendAt(place), 40);
+    CHECK_EQUAL(ownMessage().act[1], textKeyOf("stand_eat"));
+    framesOf(friendAt(place), 400);
+    CHECK_EQUAL(ownMessage().act[1], 0U);
+    apples -= 2; /* sold */
+    framesOf(friendAt(place), 40);
+    CHECK_EQUAL(ownMessage().act[1], 0U);
 }
 
 TEST(nobodyIsMovedWhileTheyLieThere) {

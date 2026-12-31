@@ -6,7 +6,8 @@ It joins a host like another console does, and walks around them: standing, walk
 close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
 --rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
 get in, and drive around. From then on the streets are theirs, with --people and --cars around the start. With --gives the player gets that many dollars from them, and with --wanted the police. With
---waypoint they set one on the map, 300 metres to the north of the player. --name gives the first of them another name.
+--waypoint they set one on the map, 300 metres to the north of the player. With --shoots they fire a
+pistol, and with --does they do something while they stand. --name gives the first of them another name.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --friends 3
@@ -35,11 +36,11 @@ PROTOCOL = 1
 HELLO, WELCOME, REFUSE, STATE, BYE = range(1, 6)
 HOST, GUEST = range(2)
 HEADER = struct.Struct("<IBBBBQIIIHBB")
-PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4III")
+PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4IIIIIH3hH6x")
 STREET = struct.Struct("<3f4BHbBHH")
 STREET_LOOK = struct.Struct("<HBBIIIQ")
 STREET_MOVE = struct.Struct("<HBB3h3hIHbB")
-MOST_LOOKS, MOST_MOVES, MOST_HARM, MOST_PARTS = 5, 31, 16, 180
+MOST_LOOKS, MOST_MOVES, MOST_HARM, MOST_PARTS = 5, 30, 16, 180
 GUEST_END = struct.Struct(f"<HbBHH{2 * MOST_HARM}H")
 OWN_VEHICLE = struct.Struct(f"<Q3h3hIHBBI{MOST_PARTS}I")
 OWN_PLACE = struct.Struct("<Q3h3hIHBBI")  # the same without the parts
@@ -56,7 +57,8 @@ LUCIA, JASON = 0x6B13B6B43F959856, 0xFBF1DAE41545B75D  # the models
 LOOKS = (LUCIA, 0x1AC332332A7E7C3F, 0xEB357E38621B8C2E)  # Lucia, Boobie Ike and Phil Cassidy
 MOST_FRIENDS = len(NAMES)
 MOST_NAME = 15  # bytes
-ALIVE, RIDING, AWAY, FIGHTING = 1, 2, 4, 8
+ALIVE, RIDING, AWAY, FIGHTING, AIMING = 1, 2, 4, 8, 32
+PISTOL = 0xB46F4EFE  # a Girardi ES18
 NOBODY = 0xFF
 WHY = {7: "wrong code", 8: "another version of the game", 9: "another version of the mod"}
 FULL = 10
@@ -414,12 +416,16 @@ class Walk:
     RADIUS = 4.0  # metres
     CLOSE = 1.2
     BLOW, EACH_BLOW = 30, 2.0  # thousandths of a full health, seconds
+    EACH_SHOT = 0.5  # seconds
 
     def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
-                 waypoint: bool = False, title: str = "") -> None:
+                 waypoint: bool = False, title: str = "", shoots: bool = False, does: str = "") -> None:
         self.index = index
         self.title = title or NAMES[index]
         self.gives, self.stars = gives, stars
+        self.weapon = PISTOL if shoots else 0
+        self.shots, self.until_shot = 0, self.EACH_SHOT
+        self.thing = hash_of(does) if does else 0
         self.sets_waypoint = waypoint
         self.waypoint = 0
         self.time = 0.0
@@ -453,10 +459,15 @@ class Walk:
             self.waypoint = (round(theirs[1] + 300) & 0xFFFF) << 16 | round(theirs[0]) & 0xFFFF
         return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
                                self.title.encode(), opponent, stars, theirs[15], *harm,
-                               *[given] * (MOST_FRIENDS + 1), 0, self.waypoint)
+                               *[given] * (MOST_FRIENDS + 1), self.weapon, self.waypoint, 0, self.thing, self.shots,
+                               *(round(part * 1500) for part in front[:2]), 0, 0)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.time += seconds
+        self.until_shot -= seconds
+        if self.weapon and self.until_shot <= 0:
+            self.until_shot = self.EACH_SHOT
+            self.shots = (self.shots + 1) & 0xFFFF
         if self.fights:
             return self.fight(theirs, seconds, opponent)
         place = theirs[:3]
@@ -473,10 +484,22 @@ class Walk:
         along = (-out[1], out[0])
         x, y = (self.center[i] + out[i] * self.RADIUS for i in range(2))
         way = (along[0] * speed, along[1] * speed, 0.0)
-        return self.pack(theirs, (x, y, place[2]), way, along, ALIVE)
+        return self.pack(theirs, (x, y, place[2]), way, along, ALIVE | (AIMING if self.weapon else 0))
 
     def name(self) -> str:
         return "fights" if self.fights else self.PARTS[self.part][0]
+
+
+def hash_of(text: str) -> int:
+    """What the game calls something, see textKeyOf in base/include/ol/hash.hpp."""
+    value = 0
+    for byte in text.lower().encode():
+        value = (value + byte) & 0xFFFFFFFF
+        value = (value + (value << 10)) & 0xFFFFFFFF
+        value ^= value >> 6
+    value = (value + (value << 3)) & 0xFFFFFFFF
+    value ^= value >> 11
+    return (value + (value << 15)) & 0xFFFFFFFF
 
 
 def plain_name(text: str) -> str:
@@ -499,6 +522,8 @@ def main() -> None:
     parser.add_argument("--gives", type=int, default=0, help="how many dollars everybody gets")
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
     parser.add_argument("--waypoint", action="store_true", help="set one on the map")
+    parser.add_argument("--shoots", action="store_true", help="fire a pistol twice a second, ahead of them")
+    parser.add_argument("--does", default="", help="a thing to do while they stand, such as stand_fishing")
     parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
     parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host or --drives: how many walk around")
     parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host or --drives: how many drive around")
@@ -513,7 +538,8 @@ def main() -> None:
         parser.error("give the address of the host, or --host")
 
     versions = (args.game, args.menu)
-    walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "")
+    walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "",
+                  args.shoots, args.does)
              for i in range(args.friends)]
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]

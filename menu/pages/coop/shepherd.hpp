@@ -34,6 +34,10 @@ class Shepherd {
     [[nodiscard]] uint16_t idOf(const ol::Vehicle &vehicle) const;
     [[nodiscard]] ol::Vehicle vehicle(uint16_t id) const;
 
+    /* The same for people. */
+    [[nodiscard]] uint16_t idOf(const ol::Person &person) const;
+    [[nodiscard]] ol::Person person(uint16_t id) const;
+
     static constexpr auto needs =
         ol::listOf<ol::nearbyNeeds, menu::natives::pedInCombat, menu::natives::pedSeat, menu::natives::pedDamage,
                    menu::natives::pedCowering, menu::natives::pedFlee, ol::natives::pedAttack,

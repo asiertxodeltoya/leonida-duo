@@ -2,6 +2,7 @@
 
 #include "coop/arms.hpp"
 #include "coop/cast.hpp"
+#include "coop/deeds.hpp"
 #include "coop/mirror.hpp"
 #include "coop/walker.hpp"
 
@@ -83,6 +84,7 @@ class Companion {
     Walker walker_;
     Mirror mirror_;
     Arms arms_;
+    Replay replay_;
     uint32_t outfit_ = 0; /* what a made one wears */
     bool isMade_ = false;
     bool isAsked_ = false; /* the game is making one */
