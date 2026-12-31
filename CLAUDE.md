@@ -1,7 +1,8 @@
 # Leonida Duo: guide for Claude
 
 Two friends build this together, each with their own computer, console and Claude. This file says what it is, how it
-works and how to try things. Read it whole before the first task, and then the two files below.
+works and how to try things. Read it whole before the first task, and then the files below. [CHANGELOG.md](CHANGELOG.md)
+tells what each version brought and what was tried: read its newest entries each time, and add one for each update.
 
 @CONTRIBUTING.md
 @TASKS.md
@@ -24,16 +25,14 @@ them only. The way there:
 4. Cutscenes together.
 
 It is a private repository until both friends agree to publish it. It is made for people who own the game, in story
-mode,
-and never for the official online mode.
+mode, and never for the official online mode.
 
 ## How it works
 
 The payload is one file, `leonida-duo.elf`. It has two parts:
 
 - **The loader** (`base/loader`) is a process of its own on the console. It puts the menu into the running game, and
-  owns
-  the network: UDP port 8116, described in `base/docs/LINK.md`.
+  owns the network: UDP port 8116, described in `base/docs/LINK.md`.
 - **The menu** (`menu/`, on top of `base/core`) runs inside the game, once in each frame. It calls the game's own
   functions, the *natives*. All of the co-op is in `menu/pages/coop/`.
 
@@ -41,8 +40,7 @@ The payload is one file, `leonida-duo.elf`. It has two parts:
 hard.
 
 Each console runs a full game. Nothing is copied from memory to memory: every console tells the others what matters,
-many
-times per second, and the others act it out with people and vehicles of their own game.
+many times per second, and the others act it out with people and vehicles of their own game.
 
 | File in `menu/pages/coop/` | What it does |
 |---|---|
@@ -143,8 +141,7 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
   needs room from something else, or a turn of its own.
 - The game makes one person and one vehicle at a time. Ask, and wait for the answer in a later frame.
 - Handles are used again. Look whether an entity is still there in every frame, and never keep one over a loading
-  screen:
-  `forget()` is for when the game removed everything, `leave()` for when you have to do it.
+  screen: `forget()` is for when the game removed everything, `leave()` for when you have to do it.
 - `insideSeatCount()` counts the driver, whose seat is -1. The last seat is the count minus two.
 - D-pad Left of a passenger is how the game lets them take the wheel, and it throws the driver out. `passenger` hides
   it while a friend drives. Look for such buttons of the game before you blame the mod.
@@ -153,6 +150,21 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
 - People who stand for a friend must ignore events, or they run away from a shot by themselves.
 - Check each new native with `make natives EBOOT=<your own eboot.bin>`, and look up its arguments, before a console sees
   it. Known game: **01.003.001**. No file of the game may get into the repository.
+
+## Every update goes to GitHub
+
+This holds for both of us and both Claudes. An update that is only on your computer does not exist for the other one.
+
+1. `git pull` first, and read what the other one added to `CHANGELOG.md` and `TASKS.md`.
+2. Add the entry at the top of `CHANGELOG.md`: **what** changed, **why**, **how** if it is not plain from the code, the
+   **tests** with their results, and what was tried on a **console**, by whom and with whom.
+3. Be honest in it. Write "not tried yet" where that is so, and what failed or is still open. The other Claude builds on
+   what you write here.
+4. Bring `TASKS.md` up to date, and this file when you learned something that would save the other one time.
+5. Commit with a message that says what and why, and push. For a new version, also make a prerelease `v<version>`
+   with the ELF, so that both play with the very same file. Its text is the entry of `CHANGELOG.md`.
+
+Never push something that breaks the tests to `main`, and never force a push: the work of the other one may be there.
 
 ## Working in this repository
 
@@ -163,4 +175,4 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
 - Do not add yourself as an author: no `Co-Authored-By` for Claude, and no "Generated with" line. Keep the credit to
   OpenLeonidaMenu and to all in the README.
 - Do not copy code from ViceTwice (AGPL) or 4PlayersCoop (GPL). Looking at what they can do is fine.
-- Ask your user before you push to `main`, merge, make a release, or make anything public.
+- Ask your user before you merge or change the work of the other one, and before you make anything public.

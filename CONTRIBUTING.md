@@ -8,8 +8,11 @@ Each of us works on our own computer, on our own branch, and only what is tested
 2. Take a free task: write your name beside it and push only that line to `main`. Now it is yours.
 3. `git switch -c <task>`, such as `vehicles`. One branch for each task.
 4. Commit and push often, so that the other one can see where you are.
-5. When `make test` passes and you tried it on a console, open a pull request. The other one reads it and merges it.
-6. Take the merged `main` into your branch at least once a day: `git pull origin main`.
+5. Every update gets an entry in [CHANGELOG.md](CHANGELOG.md): what changed, why, how it was tested, and what was not
+   tried yet. Then push it. The same goes into the text of a pull request or release.
+6. When `make test` passes and you tried it on a console, open a pull request. The other one reads it and merges it. A
+   small fix to your own task can go to `main` at once, after a `git pull` and `make test`.
+7. Take the merged `main` into your branch at least once a day: `git pull origin main`.
 
 ## So that we do not get in each other's way
 
