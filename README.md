@@ -4,7 +4,9 @@ Story co-op for **Miami Simulator 6** on jailbroken PS5s. Up to four people play
 own game and camera, or two on one console with two controllers.
 
 > **Early work.** Online, you see each other walk, run, jump and fight around the city, and can hurt each other.
-> Vehicles and missions are not shared yet, and everybody has their own traffic and people on the streets. Only for your own console and game, in story mode. Back up your save first.
+> Near the host, everybody has the same traffic and people on the streets. You can ride in one car, split the money and
+> run from the police together. Missions are not shared yet. Only for your own console and game, in story mode. Back up
+> your save first.
 
 - **Supported:** `PPSA01547` and `PPSA38500`, game version `01.003.001`.
 - **No server:** the consoles talk directly to each other, and never to PSN. See [LINK.md](base/docs/LINK.md).
@@ -18,6 +20,12 @@ All need the same version of the game and of this mod.
 2. Each friend types both on the same page and chooses **Join the host**.
 3. **Go to a friend** brings you to one of them, and to the next one each time.
 
+**In one car:** when a friend is at the wheel, press **Triangle** beside the car. You get into a free seat, and they stay
+where they are. Whoever takes the wheel later drives on, with the others inside.
+
+**A robbery together:** whatever one of you earns is split between all who are within 250 metres, and when the police are
+after one of you, they are after all. **Share the money** and **Share the police** switch that off.
+
 What you do to a friend hurts them on their console, and they can die of it. **Friends can hurt me** switches that off
 for you, such as for a mission. The others go by the clock of the host, unless they switch off **Time of the host**.
 
@@ -29,7 +37,10 @@ At home, the address is the one that the console shows in its network settings. 
 address of the host, whose router has to send UDP port 8116 to the console. Only give it to somebody you trust.
 
 Only the host needs the open port. To try it with a single console, `python tools/coop_friend.py <address> <code>` plays
-a friend on a computer, and three of them with `--friends 3`. With `--fights` they hit you.
+a friend on a computer, and three of them with `--friends 3`. With `--fights` they hit you, and with `--hurts` they hurt
+people on your streets. `--host <code> --cars 2` is a host with a few people and cars, for a console that joins.
+With `--rides` the friend gets into your car, and with `--drives` they come in their own and take you along. `--gives 100`
+and `--wanted 2` try the money and the police: both are real in your game, so do not save.
 
 ## On one console
 

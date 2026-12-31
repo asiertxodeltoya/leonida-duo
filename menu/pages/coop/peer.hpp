@@ -22,11 +22,14 @@ struct PeerState {
     uint32_t jumps; /* how many so far */
     char name[16];  /* as they typed it, or empty */
     uint8_t opponent; /* whom they fight: the number of a player, or anything else for nobody who is known here */
-    uint8_t unused;
+    uint8_t stars; /* how much the police want them */
     uint16_t minutes; /* the time of day where they are, since midnight */
     /* How much they hurt each player so far, in thousandths of a full health. It goes on after the highest number at
      * 0, and only ever grows, so that nothing is lost with a message. */
     uint16_t harm[ol::mostPlayers];
+    uint32_t given[ol::mostPlayers]; /* dollars that each player got from them so far, as above */
+    uint32_t weapon; /* in their hands, or 0 */
+    uint32_t unused;
 
     static constexpr uint8_t nobody = 0xff;
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */
@@ -39,7 +42,7 @@ struct PeerState {
     [[nodiscard]] bool makesSense() const;
 };
 
-static_assert(sizeof(PeerState) == 80, "tools/coop_friend.py has the same");
+static_assert(sizeof(PeerState) == 104, "tools/coop_friend.py has the same");
 
 struct OwnLook {
     const char *name;

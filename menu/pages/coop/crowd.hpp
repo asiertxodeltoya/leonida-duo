@@ -1,0 +1,100 @@
+#pragma once
+
+#include "coop/arms.hpp"
+#include "coop/glide.hpp"
+#include "coop/mirror.hpp"
+#include "coop/shepherd.hpp"
+
+/* On the console of a guest: the people and vehicles on the streets of the host, in place of its own ones. */
+class Crowd {
+  public:
+    /* Call it in every frame. `news` is what the host said since the last one, or nullptr. `players` are those who
+     * stand for each player here, also the one of this console. */
+    void update(const Street *news, ol::List<const ol::Person> players);
+
+    /* Takes all of them out of the world, and gives the streets back to the game. */
+    void leave();
+
+    /* Without touching anybody, for when the game has removed everything. */
+    void forget();
+
+    /* The host drives away with this one of the player here. It becomes the one on the streets that they are in, instead
+     * of another one like it. Call it in every frame until it has an id. */
+    void offer(const ol::Vehicle &vehicle) { offered_ = vehicle; }
+
+    /* Its id, or 0. */
+    [[nodiscard]] uint16_t idOf(const ol::Vehicle &vehicle) const;
+
+    /* What this player did to them, for the host. */
+    void write(GuestMessage &message) const;
+
+    /* One of the vehicles, or an empty one. */
+    [[nodiscard]] ol::Vehicle vehicle(uint16_t id) const;
+
+    /* Whether the streets are those of the host now. */
+    [[nodiscard]] bool isShown() const { return isShown_; }
+
+    static constexpr auto needs =
+        ol::listOf<Mirror::needs, glideNeeds, menu::natives::pedCower, menu::natives::pedLeaveVehicle,
+                   menu::natives::pedIgnoreEvents, menu::natives::pedSeat, menu::natives::entityOnlyHurtByPlayer,
+                   menu::natives::peopleDensity, menu::natives::streetPeopleDensity, menu::natives::scenarioDensity,
+                   menu::natives::trafficDensity, menu::natives::peopleFill, menu::natives::trafficFill,
+                   menu::addresses::personParts, ol::values::entityId, ol::nearbyNeeds, ol::personNeeds, ol::vehicleNeeds,
+                   ol::Entity::keepNeeds, ol::Entity::removeNeeds, ol::Entity::invincibleNeeds, ol::Person::enterNeeds,
+                   ol::Person::reviveNeeds, ol::Vehicle::seatNeeds, ol::Vehicle::engineNeeds, ol::natives::pedVehicle>;
+
+  private:
+    struct Extra {
+        StreetLook look = {}; /* the kind is 0 until the host has said it */
+        StreetMove move = {}; /* the id is 0 for a free place */
+        ol::Vec3 place;
+        ol::Vec3 way;
+        float silence = 0.0F; /* seconds since the last move */
+        ol::Entity entity;
+        Mirror mirror;
+        int32_t health = 0; /* when they were last looked at, or 0 for not yet */
+        uint16_t harm = 0;  /* that the player here did, as in StreetHarm */
+        Arms arms;
+        float untilSeat = 0.0F; /* seconds until they are put into their seat again */
+        float fallen = 0.0F;    /* seconds since they died only here */
+        bool isDown = false;    /* as they died on the console of the host */
+        bool isCowering = false;
+        bool isTaken = false; /* the player drives away with it */
+    };
+
+    void read(const Street &news);
+    void takeOffered();
+    [[nodiscard]] Extra *find(uint16_t id);
+    [[nodiscard]] const Extra *find(uint16_t id) const;
+    void empty();
+    void clearStreet(ol::EntityKind kind);
+    void remove(Extra &extra);
+    void makeNext();
+    static void personAppeared(const ol::Person &person);
+    static void vehicleAppeared(const ol::Vehicle &vehicle, ol::VehicleResult result);
+    void refuse(uint64_t model);
+    [[nodiscard]] bool isRefused(uint64_t model) const;
+    void drive(Extra &extra);
+    void act(Extra &extra, ol::List<const ol::Person> players);
+    bool sit(Extra &extra, const ol::Person &person);
+    static void measureHarm(Extra &extra, const ol::Person &person);
+    static bool standsUp(Extra &extra, const ol::Person &person);
+    void tellCount();
+
+    static constexpr int32_t most = Shepherd::mostPeople + Shepherd::mostVehicles;
+    static constexpr int32_t mostRefused = 16;
+
+    Extra extras_[most];
+    uint64_t refused_[mostRefused] = {}; /* models that did not load */
+    int32_t nextRefused_ = 0;
+    ol::Vec3 center_; /* where the host is */
+    Ride ride_ = {};  /* of the host */
+    ol::Vehicle offered_;
+    uint16_t taken_ = 0;
+    int32_t told_ = 0; /* how many the log said last */
+    float silence_ = 0.0F; /* seconds since the host said something */
+    float sinceShown_ = 0.0F;
+    float untilClear_ = 0.0F;
+    bool isKnown_ = false;
+    bool isShown_ = false;
+};

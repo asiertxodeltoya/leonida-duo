@@ -1,8 +1,16 @@
 #pragma once
 
+#include "coop/arms.hpp"
 #include "coop/cast.hpp"
 #include "coop/mirror.hpp"
 #include "coop/walker.hpp"
+
+/* What somebody on another console has to do with others who are here. */
+struct Company {
+    ol::Person opponent;  /* whom they fight, or nobody */
+    ol::Vehicle vehicle;  /* the one they are in, or an empty one when it is not here */
+    int32_t seat = 0;
+};
 
 /* Somebody who plays along: the protagonist that the player is not, whom the story has there in some missions and whom
  * this makes in all others, or a player on another console. */
@@ -17,8 +25,8 @@ class Companion {
     /* Call it in every frame in which there should be one. */
     void update(const ol::Input &input, const Options &options);
 
-    /* The same for a player on another console, who fights with `opponent`, if that is anybody. */
-    void mirror(const PeerState &state, float age, const ol::Person &opponent);
+    /* The same for a player on another console. */
+    void mirror(const PeerState &state, float age, const Company &company);
 
     /* How much the player here hurt them in this frame, in the unit of PeerState::harm. */
     [[nodiscard]] int32_t harm() const { return harm_; }
@@ -42,7 +50,7 @@ class Companion {
 
     static constexpr auto needs =
         ol::listOf<Walker::needs, Mirror::needs, menu::natives::pedPartner, menu::natives::pedIgnoreEvents,
-                   menu::natives::pedEnterVehicle, menu::natives::pedLeaveVehicle, menu::natives::cutscenePlaying,
+                   menu::natives::pedEnterVehicle, menu::natives::pedLeaveVehicle, menu::natives::pedSeat, menu::natives::cutscenePlaying,
                    ol::natives::pedSetGroup, ol::natives::entityMove, ol::natives::entityVisible, ol::personNeeds, ol::Entity::keepNeeds, ol::Entity::removeNeeds,
                    ol::Entity::invincibleNeeds, ol::Person::reviveNeeds, ol::Person::enterNeeds,
                    menu::natives::entityOnlyHurtByPlayer,
@@ -67,12 +75,14 @@ class Companion {
     void useVehicle();
     void setHidden(bool on);
     bool standsUp(const PeerState &state);
+    void sit(const Company &company);
     void measureHarm();
     void protect(bool on);
 
     ol::Person person_;
     Walker walker_;
     Mirror mirror_;
+    Arms arms_;
     uint32_t outfit_ = 0; /* what a made one wears */
     bool isMade_ = false;
     bool isAsked_ = false; /* the game is making one */
@@ -88,6 +98,7 @@ class Companion {
     int32_t health_ = 0;     /* when they were last looked at, or 0 for not yet */
     int32_t harm_ = 0;
     float untilLook_ = 0.0F; /* seconds */
+    float untilSeat_ = 0.0F; /* the same, until they are put into their seat again */
 };
 
 /* Whom others take the made ones for: friends of the player. */

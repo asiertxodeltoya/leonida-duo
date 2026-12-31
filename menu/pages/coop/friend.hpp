@@ -5,9 +5,9 @@
 /* One of the others who play on their own consoles: what they told last, and the person who stands for them here. */
 class Friend {
   public:
-    /* Call it in every frame while the link is there. `player` is their number in it, and `opponent` whom they fight
-     * here, if that is anybody. */
-    void update(int32_t player, const ol::Person &opponent);
+    /* Call it in every frame while the link is there. `player` is their number in it, `newest` what they said last, or
+     * nullptr, and `company` who and what they have to do with here. */
+    void update(int32_t player, const PeerState *newest, const Company &company);
 
     /* Takes their person out of the world. */
     void leave();

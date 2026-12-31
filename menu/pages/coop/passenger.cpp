@@ -1,0 +1,126 @@
+#include "coop/passenger.hpp"
+
+using namespace ol;
+
+namespace {
+
+constexpr float reach = 6.0F; /* metres to the middle of the vehicle */
+
+} // namespace
+
+int32_t freeSeat(const Vehicle &vehicle) {
+    const int32_t end = vehicle.insideSeatCount() + seats::driver; /* the driver's counts too */
+    for (int32_t seat = seats::passenger; seat < end; seat++) {
+        if (vehicle.isSeatFree(seat)) {
+            return seat;
+        }
+    }
+    return seats::driver;
+}
+
+/* They walk to the door. When that takes too long, such as when the friend already drives off, they sit there at once. */
+void Passenger::getIn() {
+    constexpr float longEnough = 5.0F; /* seconds */
+    constexpr float tooFar = 15.0F;    /* metres */
+    constexpr float settles = 0.6F;    /* seconds */
+    constexpr int32_t moved = 70;      /* of 128 */
+    const Player player = Player::current();
+    const Stick stick = padInput().leftStick;
+    const bool isMoving = stick.x > moved || stick.x < -moved || stick.y > moved || stick.y < -moved;
+    since_ += frameSeconds();
+    if (!vehicle_ || player.distanceTo(vehicle_) > tooFar || (isMoving && since_ > settles)) {
+        vehicle_ = {}; /* they think better of it */
+        return;
+    }
+    if (since_ < longEnough) {
+        return;
+    }
+    if (vehicle_.isSeatFree(seat_)) {
+        player.enter(vehicle_, seat_);
+        player.setStaysInSeat(true);
+    }
+    vehicle_ = {};
+}
+
+/* The game lets a passenger move over to the wheel, also while the one who stands for the friend sits there. The game
+ * forgets that they should not. */
+void Passenger::stay(List<const Lift> lifts) {
+    constexpr float each = 0.5F; /* seconds */
+    const Player player = Player::current();
+    const Vehicle vehicle = player.vehicle();
+    untilSeat_ -= frameSeconds();
+    if (untilSeat_ > 0.0F) {
+        return;
+    }
+    untilSeat_ = each;
+    for (const Lift &lift : lifts) {
+        if (!lift.vehicle || lift.vehicle != vehicle) {
+            continue;
+        }
+        player.setStaysInSeat(true);
+        const int32_t seat = freeSeat(vehicle);
+        if (menu::natives::pedSeat.call<int32_t>(player) == seats::driver && seat != seats::driver) {
+            log("[cars] a friend drives, so back to the other seat");
+            player.enter(vehicle, seat);
+            untilSeat_ = 4.0F * each;
+        }
+        return;
+    }
+}
+
+void Passenger::update(List<const Lift> lifts) {
+    constexpr int32_t noLimit = -1;
+    constexpr float run = 2.0F;
+    const Player player = Player::current();
+    if (!player || !player.isAlive() || Player::isTeleporting()) {
+        vehicle_ = {};
+        return;
+    }
+    if (player.vehicle()) {
+        vehicle_ = {};
+        wasInside_ = true;
+        stay(lifts);
+        return;
+    }
+    if (wasInside_) {
+        wasInside_ = false;
+        untilSeat_ = 0.0F;
+        player.setStaysInSeat(false);
+    }
+    const Lift *nearest = nullptr;
+    for (const Lift &lift : lifts) {
+        if (lift.vehicle && player.distanceTo(lift.vehicle) < reach &&
+            (!nearest || player.distanceTo(lift.vehicle) < player.distanceTo(nearest->vehicle))) {
+            nearest = &lift;
+        }
+    }
+    if (vehicle_ || nearest) {
+        hideButtons(buttons::triangle);
+    }
+    if (vehicle_) {
+        getIn();
+        return;
+    }
+    if (!nearest) {
+        told_ = {};
+        return;
+    }
+    const int32_t seat = freeSeat(nearest->vehicle);
+    if (told_ != nearest->vehicle && seat != seats::driver) {
+        told_ = nearest->vehicle;
+        showHelp({"Triangle: ride with {1}.", Name{nearest->name}});
+    }
+    if (!padInput().isPressed(buttons::triangle) || isMenuOpen()) {
+        return;
+    }
+    if (seat == seats::driver) {
+        showHelp("There is no free seat.");
+        return;
+    }
+    vehicle_ = nearest->vehicle;
+    seat_ = seat;
+    since_ = 0.0F;
+    player.setStaysInSeat(true); /* or they would move over to the wheel when it is free */
+    menu::natives::pedEnterVehicle.call(player, vehicle_, noLimit, seat_, run, 1);
+    log("[cars] gets in with a friend");
+}

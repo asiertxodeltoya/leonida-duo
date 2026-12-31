@@ -55,6 +55,17 @@ name = "English"
 "Ready-made clothes that the game has for this character" = "Ready-made clothes that the game has for this character"
 "See myself like that" = "See myself like that"
 "When this is off, only your friends see your character and outfit" = "When this is off, only your friends see your character and outfit"
+"Together" = "Together"
+"Friends can hurt me" = "Friends can hurt me"
+"Their blows, shots and cars. It can kill you, and that ends a mission, so switch it off for those" = "Their blows, shots and cars. It can kill you, and that ends a mission, so switch it off for those"
+"Time of the host" = "Time of the host"
+"When you go to a friend, it gets as late as it is there" = "When you go to a friend, it gets as late as it is there"
+"Streets of the host" = "Streets of the host"
+"Near the host, you have their traffic and people instead of your own. Switch it off for own missions" = "Near the host, you have their traffic and people instead of your own. Switch it off for own missions"
+"Share the money" = "Share the money"
+"Whatever you earn is split between all who are near. The others decide the same about theirs" = "Whatever you earn is split between all who are near. The others decide the same about theirs"
+"Share the police" = "Share the police"
+"When they are after one of you, they are after all who are near" = "When they are after one of you, they are after all who are near"
 "Your friends come to you" = "Your friends come to you"
 "Be the host" = "Be the host"
 "Your router has to send UDP port {1} to this console. At home, no router is needed" = "Your router has to send UDP port {1} to this console. At home, no router is needed"
@@ -170,6 +181,10 @@ name = "English"
 "{1} is gone." = "{1} is gone."
 "{1} is here." = "{1} is here."
 
+# In menu/pages/coop/loot.cpp
+"{1} dollars for each of you." = "{1} dollars for each of you."
+"Your part: {1} dollars." = "Your part: {1} dollars."
+
 # In menu/pages/coop/online.cpp
 "You look like whom you play." = "You look like whom you play."
 "You look like {1}." = "You look like {1}."
@@ -195,6 +210,10 @@ name = "English"
 "You are still on your way." = "You are still on your way."
 "Going to {1}." = "Going to {1}."
 "No friend is here." = "No friend is here."
+
+# In menu/pages/coop/passenger.cpp
+"Triangle: ride with {1}." = "Triangle: ride with {1}."
+"There is no free seat." = "There is no free seat."
 
 # In base/core/src/api.cpp
 "An external app is connected" = "An external app is connected"

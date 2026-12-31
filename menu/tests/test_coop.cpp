@@ -7,6 +7,7 @@
 #include "coop/coop.hpp"
 #include "coop/disguise.hpp"
 #include "coop/friend.hpp"
+#include "coop/street.hpp"
 #include "core/external_pad.hpp"
 #include "core/host.hpp"
 #include "core/link_box.hpp"
@@ -494,12 +495,24 @@ void answer(LinkStatus status, int32_t friends = 0) {
     std::strcpy(box().code, "ABCD2345");
 }
 
-void arrive(const PeerState &state, int32_t player = 1) {
+template <typename T> void deliver(const T &message, int32_t player) {
     LinkParcel &in = box().in[player];
     in.number++;
-    in.size = sizeof state;
-    std::memcpy(in.bytes, &state, sizeof state);
+    in.size = sizeof message;
+    std::memcpy(in.bytes, &message, sizeof message);
     in.seal = in.rightSeal();
+}
+
+void arrive(const PeerState &state, int32_t player = 1) {
+    if (player == 0) {
+        HostMessage message = {};
+        message.player = state;
+        deliver(message, player);
+        return;
+    }
+    GuestMessage message = {};
+    message.player = state;
+    deliver(message, player);
 }
 
 PeerState friendAt(const Vec3 &position, const Vec3 &velocity = {}, const char *name = "Alex") {
@@ -513,9 +526,12 @@ PeerState friendAt(const Vec3 &position, const Vec3 &velocity = {}, const char *
         .jumps = 0,
         .name = {},
         .opponent = PeerState::nobody,
-        .unused = 0,
+        .stars = 0,
         .minutes = 12 * 60,
         .harm = {},
+        .given = {},
+        .weapon = 0,
+        .unused = 0,
     };
     std::strcpy(state.name, name);
     return state;
@@ -546,7 +562,8 @@ void startConnected() {
 PeerState ownMessage() {
     PeerState own;
     CHECK(box().out.isWhole());
-    CHECK_EQUAL(box().out.size, sizeof own);
+    const bool isHost = box().wish.role == static_cast<uint32_t>(LinkRole::Host);
+    CHECK_EQUAL(box().out.size, isHost ? sizeof(HostMessage) : sizeof(GuestMessage));
     std::memcpy(&own, box().out.bytes, sizeof own);
     return own;
 }
@@ -563,6 +580,7 @@ TEST(theHostGetsACodeAndKeepsIt) {
     CHECK_EQUAL(std::string(box().wish.game), "01.003.001");
     answer(LinkStatus::Waiting);
     test::frames(3);
+    CHECK(test::select("Connection"));
     CHECK(test::shows("Waiting for friends"));
 
     CHECK(test::choose("Disconnect"));

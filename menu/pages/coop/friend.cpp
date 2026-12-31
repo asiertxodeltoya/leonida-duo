@@ -59,7 +59,7 @@ void Friend::showName(int32_t player) const {
     constexpr float lineHeight = 50.0F;
     const Person &person = companion_.person();
     const auto distance = static_cast<int32_t>(Player::current().distanceTo(state_.place()));
-    const bool isShown = person && !state_.is(PeerState::Riding) && !state_.is(PeerState::Away);
+    const bool isShown = person && (!state_.is(PeerState::Riding) || person.vehicle()) && !state_.is(PeerState::Away);
     if (isShown && static_cast<float>(distance) < near) {
         if (!isInCutscene()) {
             showAbove(person.position(), {.text = name_, .size = textSize, .color = color()});
@@ -100,7 +100,7 @@ void Friend::readHarm(bool isFirst) {
     harmedPlayer_ = own;
 }
 
-void Friend::update(int32_t player, const Person &opponent) {
+void Friend::update(int32_t player, const PeerState *newest, const Company &company) {
     harmTaken_ = 0;
     if (!isPlayerHere(player)) {
         if (isKnown_) {
@@ -115,10 +115,9 @@ void Friend::update(int32_t player, const Person &opponent) {
         player_ = player;
         rename(player);
     }
-    PeerState newest;
-    if (readFromPlayer(player, newest) != 0 && newest.makesSense()) {
+    if (newest && newest->makesSense()) {
         const bool isFirst = !isKnown_;
-        state_ = newest;
+        state_ = *newest;
         isKnown_ = true;
         rename(player);
         readHarm(isFirst);
@@ -128,7 +127,7 @@ void Friend::update(int32_t player, const Person &opponent) {
         }
     }
     if (isKnown_) {
-        companion_.mirror(state_, playerSilence(player), opponent);
+        companion_.mirror(state_, playerSilence(player), company);
         showName(player);
     }
 }

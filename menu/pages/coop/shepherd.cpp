@@ -1,0 +1,394 @@
+#include "coop/shepherd.hpp"
+
+#include "coop/arms.hpp"
+
+using namespace ol;
+
+namespace {
+
+constexpr float farthest = 130.0F; /* metres */
+constexpr float farthestOnFoot = 90.0F;
+constexpr float staysFor = 25.0F; /* metres that a new one has to be nearer, so that they do not change all the time */
+constexpr float ofMission = 60.0F; /* metres that they count as nearer */
+constexpr float atTheWheel = 2.0F * farthest; /* before all others, or their vehicle would drive without anybody */
+constexpr float notWanted = 1.0e9F;
+
+} // namespace
+
+int8_t seatOf(const Person &person) {
+    return static_cast<int8_t>(menu::natives::pedSeat.call<int32_t>(person));
+}
+
+void Shepherd::forget() {
+    for (Shared &shared : shared_) {
+        shared = {};
+    }
+    for (Person &each : players_) {
+        each = {};
+    }
+    for (Vehicle &each : theirs_) {
+        each = {};
+    }
+    examined_ = 0;
+    nextMove_ = 0;
+    nextLook_ = 0;
+    untilCount_ = 0.0F;
+    untilPart_ = 0.0F;
+    crimes_ = 0;
+    told_ = 0;
+    part_ = {};
+}
+
+bool Shepherd::isShared(EntityKind kind, uintptr_t object) const {
+    for (const Shared &shared : shared_) {
+        if (shared.look.id != 0 && (shared.look.kind == StreetLook::Vehicle) == (kind == EntityKind::Vehicle) &&
+            shared.entity.object() == object) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The lowest ones are the best, and notWanted is never one of them: the nearest ones, and those of a mission before the
+ * others. */
+float Shepherd::scoreOf(EntityKind kind, uintptr_t object, const Vec3 &center) const {
+    const bool isVehicle = kind == EntityKind::Vehicle;
+    const float distance = objectPosition(object).distance(center);
+    if (distance > farthest || isRemoved(object)) {
+        return notWanted;
+    }
+    const bool wasShared = isShared(kind, object);
+    const float score = distance - (isFromMission(object) ? ofMission : 0.0F) - (wasShared ? staysFor : 0.0F);
+    const Entity entity = Entity::of(object);
+    if (isVehicle) {
+        const Vehicle vehicle(entity.handle());
+        for (const Vehicle &each : theirs_) {
+            if (each && each == vehicle) {
+                return notWanted;
+            }
+        }
+        if (vehicle == Player::current().lastVehicle()) {
+            return -notWanted; /* they may come back to it */
+        }
+        /* The others have parked ones of their own. */
+        return wasShared || !vehicle.isSeatFree(seats::driver) ? score : notWanted;
+    }
+    const Person person(entity.handle());
+    for (const Person &each : players_) {
+        if (each && each == person) {
+            return notWanted;
+        }
+    }
+    if (const Vehicle riding = person.vehicle(); riding) {
+        if (idOf(riding) == 0) {
+            return notWanted;
+        }
+        return seatOf(person) == seats::driver ? score - atTheWheel : score;
+    }
+    return distance < farthestOnFoot && person.isOut() ? score : notWanted;
+}
+
+void Shepherd::choose(EntityKind kind, List<Shared> places, List<Candidate> best) {
+    const Vec3 center = Player::current().position();
+    for (Candidate &each : best) {
+        each = {.object = 0, .score = notWanted};
+    }
+    for (const uintptr_t object : EntityList(kind)) {
+        const float score = scoreOf(kind, object, center);
+        int32_t place = best.size();
+        while (place > 0 && score < best[place - 1].score) {
+            place--;
+        }
+        if (place == best.size()) {
+            continue;
+        }
+        for (int32_t i = best.size() - 1; i > place; i--) {
+            best[i] = best[i - 1];
+        }
+        best[place] = {.object = object, .score = score};
+    }
+    for (Shared &shared : places) {
+        const uintptr_t object = shared.look.id != 0 ? shared.entity.object() : 0;
+        shared.isWanted = false;
+        for (const Candidate &each : best) {
+            shared.isWanted = shared.isWanted || (object != 0 && each.object == object);
+        }
+        if (!shared.isWanted) {
+            shared = {};
+        }
+    }
+    for (const Candidate &each : best) {
+        if (each.object != 0 && !isShared(kind, each.object)) {
+            take(each.object, kind, places);
+        }
+    }
+}
+
+void Shepherd::take(uintptr_t object, EntityKind kind, List<Shared> places) {
+    for (Shared &shared : places) {
+        if (shared.look.id != 0) {
+            continue;
+        }
+        const Entity entity = Entity::of(object);
+        if (!entity.handle() || entity.kind() != kind) {
+            return;
+        }
+        lastId_ = lastId_ >= firstOwnVehicle - 1 ? 1 : lastId_ + 1;
+        shared = {};
+        shared.entity = entity;
+        shared.isWanted = true;
+        shared.look.id = lastId_;
+        shared.look.kind = kind == EntityKind::Vehicle ? StreetLook::Vehicle : StreetLook::Person;
+        shared.look.model = entity.model();
+        if (kind == EntityKind::Person) {
+            shared.look.variant = Person(entity.handle()).outfit().variant;
+            examine(shared);
+        }
+        return;
+    }
+}
+
+/* What does not change quickly, for a few of them in each frame. */
+void Shepherd::examine(Shared &shared) {
+    if (shared.look.kind != StreetLook::Person || !shared.entity) {
+        return;
+    }
+    const Person person(shared.entity.handle());
+    const Vehicle riding = person.vehicle();
+    shared.vehicle = idOf(riding);
+    shared.isLeftOut = riding && shared.vehicle == 0;
+    shared.seat = shared.vehicle != 0 ? seatOf(person) : 0;
+    shared.look.weapon = weaponOf(person);
+    if (shared.isVictim && !person.isAlive()) {
+        shared.isVictim = false;
+        crimes_ += isSeen(shared) ? 1 : 0;
+    }
+    shared.isCowering = menu::natives::pedCowering.call<bool>(person);
+    shared.opponent = PeerState::nobody;
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        if (players_[i] && menu::natives::pedInCombat.call<bool>(person, players_[i])) {
+            shared.opponent = static_cast<uint8_t>(i);
+            break;
+        }
+    }
+}
+
+int32_t Shepherd::count() const {
+    int32_t count = 0;
+    for (const Shared &shared : shared_) {
+        count += shared.look.id != 0 ? 1 : 0;
+    }
+    return count;
+}
+
+void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
+    constexpr float eachCount = 0.5F;
+    constexpr int32_t eachFrame = 6;
+    static Candidate best[mostPeople];
+    if (!Player::current() || Player::isTeleporting()) {
+        forget();
+        return;
+    }
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        players_[i] = i < players.size() ? players[i] : Person();
+        theirs_[i] = i < theirs.size() ? theirs[i] : Vehicle();
+    }
+    untilCount_ -= frameSeconds();
+    if (untilCount_ <= 0.0F) {
+        untilCount_ = eachCount;
+        choose(EntityKind::Vehicle, {shared_, mostVehicles}, {best, mostVehicles});
+        choose(EntityKind::Person, {shared_ + mostVehicles, mostPeople}, {best, mostPeople});
+        constexpr int32_t matters = 15;
+        const int32_t now = count();
+        if ((now == 0) != (told_ == 0) || now - told_ > matters || told_ - now > matters) {
+            char line[64];
+            log(TextWriter(line).append("[street] shares ", now).text());
+            told_ = now;
+        }
+    }
+    for (int32_t i = 0; i < eachFrame; i++) {
+        examined_ = (examined_ + 1) % most;
+        examine(shared_[examined_]);
+    }
+    untilPart_ -= frameSeconds();
+}
+
+bool Shepherd::isTold(const Shared &shared) const {
+    return shared.look.id != 0 && !shared.isLeftOut && shared.entity;
+}
+
+void Shepherd::writeMove(StreetMove &move, const Shared &shared, const Vec3 &origin) const {
+    const Vec3 place = shared.entity.position() - origin;
+    const Vec3 way = shared.entity.velocity();
+    const bool isPerson = shared.look.kind == StreetLook::Person;
+    uint8_t flags = 0;
+    if (isPerson && !Person(shared.entity.handle()).isAlive()) {
+        flags |= StreetMove::Dead;
+    }
+    if (shared.isCowering) {
+        flags |= StreetMove::Cowering;
+    }
+    if (shared.opponent != PeerState::nobody) {
+        flags |= StreetMove::Fighting;
+    }
+    move = {
+        .id = shared.look.id,
+        .flags = flags,
+        .opponent = shared.opponent,
+        .place = {},
+        .way = {},
+        .turn = packTurn({.forward = shared.entity.forward(), .right = shared.entity.right()}),
+        .vehicle = shared.vehicle,
+        .seat = shared.seat,
+        .unused = 0,
+    };
+    packVector(move.place, place);
+    packVector(move.way, way);
+}
+
+/* The loader sends slower than the frames go by, so each part stays for long enough to be sent. */
+void Shepherd::write(Street &street) {
+    constexpr float eachPart = 0.04F; /* seconds */
+    if (untilPart_ <= 0.0F) {
+        untilPart_ = eachPart;
+        const Player player = Player::current();
+        const Vec3 origin = player.position();
+        part_ = {};
+        part_.origin[0] = origin.x;
+        part_.origin[1] = origin.y;
+        part_.origin[2] = origin.z;
+        part_.total = static_cast<uint8_t>(count());
+        if (const uint16_t ridden = idOf(player.vehicle()); ridden != 0) {
+            part_.ride = {.vehicle = ridden, .seat = seatOf(player), .unused = 0};
+        }
+        for (int32_t i = 0; i < most && part_.moveCount < Street::mostMoves; i++) {
+            const Shared &shared = shared_[nextMove_];
+            nextMove_ = (nextMove_ + 1) % most;
+            if (isTold(shared)) {
+                writeMove(part_.moves[part_.moveCount++], shared, origin);
+            }
+        }
+        for (int32_t i = 0; i < most && part_.lookCount < Street::mostLooks; i++) {
+            const Shared &shared = shared_[nextLook_];
+            nextLook_ = (nextLook_ + 1) % most;
+            if (isTold(shared)) {
+                part_.looks[part_.lookCount++] = shared.look;
+            }
+        }
+    }
+    street = part_;
+}
+
+int32_t Shepherd::takeCrimes() {
+    const int32_t crimes = crimes_;
+    crimes_ = 0;
+    return crimes;
+}
+
+bool Shepherd::isSeen(const Shared &victim) const {
+    constexpr float inSight = 30.0F; /* metres */
+    for (const Shared &shared : shared_) {
+        if (&shared != &victim && shared.look.kind == StreetLook::Person && shared.entity &&
+            Person(shared.entity.handle()).isAlive() && shared.entity.distanceTo(victim.entity) < inSight) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The game does not see who did it, as nobody struck a blow or fired a shot here. So the victim, and whoever stands
+ * nearby, are told to do something about it. Those of a mission go by the mission. */
+void Shepherd::upset(const Shared &victim, const Person &guest) {
+    constexpr float near = 12.0F;           /* metres */
+    constexpr uint32_t untilNext = 5 * 60;  /* frames: they need time for it */
+    if (!guest) {
+        return;
+    }
+    for (Shared &shared : shared_) {
+        const bool isBusy = shared.upsetAt != 0 && frameNumber() - shared.upsetAt < untilNext;
+        if (shared.look.kind != StreetLook::Person || isBusy || !shared.entity || !shared.entity.isStreetLife()) {
+            continue;
+        }
+        const Person person(shared.entity.handle());
+        const bool isVictim = &shared == &victim;
+        if (!person.isAlive() || person.vehicle() || (!isVictim && person.distanceTo(victim.entity) > near) ||
+            menu::natives::pedInCombat.call<bool>(person, guest)) {
+            continue;
+        }
+        shared.upsetAt = frameNumber();
+        if (shared.look.weapon != 0) {
+            person.attack(guest);
+        } else {
+            menu::natives::pedFlee.call(person, guest, 0, 0);
+        }
+    }
+}
+
+/* The game here decides whether they fall. */
+void Shepherd::takeHarm(int32_t player, List<const StreetHarm> harm, const Person &guest) {
+    constexpr int32_t mostAtOnce = 2 * PeerState::fullHealth;
+    constexpr int32_t anywhere = -1;
+    for (const StreetHarm &each : harm) {
+        if (each.id == 0) {
+            continue;
+        }
+        for (Shared &shared : shared_) {
+            if (shared.look.id != each.id || shared.look.kind != StreetLook::Person) {
+                continue;
+            }
+            uint16_t &before = shared.taken[player];
+            const int32_t more = each.harm >= before ? each.harm - before : each.harm; /* or they count anew */
+            before = each.harm;
+            const Person person(shared.entity.handle());
+            if (more == 0 || more > mostAtOnce || !person.isAlive()) {
+                continue;
+            }
+            const int32_t points = person.maxHealth() * more / PeerState::fullHealth;
+            menu::natives::pedDamage.call(person, points < 1 ? 1 : points, anywhere, guest, 0, anywhere);
+            shared.isVictim = true;
+            upset(shared, guest);
+            char line[64];
+            log(TextWriter(line).append("[street] player ", player + 1, " hurt somebody: ", more).text());
+        }
+    }
+}
+
+/* People of the street who are still in it get out. The players may ride along. */
+void Shepherd::giveAway(uint16_t id) {
+    constexpr float beside = 2.5F; /* metres */
+    const Vehicle taken = vehicle(id);
+    if (!taken) {
+        return;
+    }
+    for (Shared &shared : shared_) {
+        const Person rider(shared.entity.handle());
+        if (shared.look.kind == StreetLook::Person && rider.vehicle() == taken) {
+            const auto row = static_cast<float>(shared.seat + 1); /* 0 for the driver */
+            rider.setPosition(taken.position() - (taken.right() * beside) - (taken.forward() * row));
+        }
+    }
+    for (Shared &shared : shared_) {
+        if (shared.look.id == id) {
+            shared = {};
+        }
+    }
+    log("[street] a guest drives away with a vehicle");
+}
+
+uint16_t Shepherd::idOf(const Vehicle &vehicle) const {
+    for (int32_t i = 0; vehicle && i < mostVehicles; i++) {
+        if (shared_[i].look.id != 0 && shared_[i].entity == vehicle) {
+            return shared_[i].look.id;
+        }
+    }
+    return 0;
+}
+
+Vehicle Shepherd::vehicle(uint16_t id) const {
+    for (int32_t i = 0; id != 0 && i < mostVehicles; i++) {
+        if (shared_[i].look.id == id) {
+            return Vehicle(shared_[i].entity.handle());
+        }
+    }
+    return {};
+}

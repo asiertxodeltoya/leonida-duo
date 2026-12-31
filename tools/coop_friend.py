@@ -2,14 +2,18 @@
 """Plays the friends on the other consoles, to try the online co-op with a single one.
 
 It joins a host like another console does, and walks around them: standing, walking, running and jumping in turns. With
---host it is the host, for the other way round. With --fights they stand close and hit the player there now and then.
+--host it is the host, for the other way round, with a few people and cars around the player. With --fights they stand
+close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
+--rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
+get in, and drive around. With --gives the player gets that many dollars from them, and with --wanted the police.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --friends 3
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --fights
     python tools/coop_friend.py --host ABCD2345
 
-The packets are those of base/docs/LINK.md, and what is in them is PeerState in menu/pages/coop/peer.hpp.
+The packets are those of base/docs/LINK.md. What is in them is PeerState in menu/pages/coop/peer.hpp, and HostMessage or
+GuestMessage in street.hpp.
 """
 
 from __future__ import annotations
@@ -30,7 +34,19 @@ PROTOCOL = 1
 HELLO, WELCOME, REFUSE, STATE, BYE = range(1, 6)
 HOST, GUEST = range(2)
 HEADER = struct.Struct("<IBBBBQIIIHBB")
-PEER_STATE = struct.Struct("<3f3f2fQIII16sBxH4H")
+PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4III")
+STREET = struct.Struct("<3f4BHbBHH")
+STREET_LOOK = struct.Struct("<HBBIIIQ")
+STREET_MOVE = struct.Struct("<HBB3h3hIHbB")
+MOST_LOOKS, MOST_MOVES, MOST_HARM, MOST_PARTS = 5, 32, 16, 180
+GUEST_END = struct.Struct(f"<HbBHH{2 * MOST_HARM}H")
+OWN_VEHICLE = struct.Struct(f"<Q3h3hIHBBI{MOST_PARTS}I")
+FIRST_OWN_VEHICLE = 0xFF00
+HOST_SIZE = PEER_STATE.size + STREET.size + MOST_LOOKS * STREET_LOOK.size + MOST_MOVES * STREET_MOVE.size
+GUEST_SIZE = PEER_STATE.size + GUEST_END.size + OWN_VEHICLE.size
+BUFFALO = 0x006FB8715D528CAE  # a car
+PERSON, VEHICLE = 1, 2
+DEAD, STREET_FIGHTING, COWERING = 1, 2, 4
 NAMES = ("Alex", "Sam", "Kim")
 LUCIA, JASON = 0x6B13B6B43F959856, 0xFBF1DAE41545B75D  # the models
 LOOKS = (LUCIA, 0x1AC332332A7E7C3F, 0xEB357E38621B8C2E)  # Lucia, Boobie Ike and Phil Cassidy
@@ -89,6 +105,42 @@ def key_of_session(code: tuple[int, int], guest: int, host: int) -> tuple[int, i
     return derive(code, b"leonida-duo session", struct.pack("<QQ", guest, host))
 
 
+class Street:
+    """What the host told about the people and vehicles around it."""
+
+    def __init__(self) -> None:
+        self.looks: dict[int, tuple] = {}
+        self.moves: dict[int, tuple[float, tuple, tuple]] = {}  # when, where, and the move
+        self.ride = 0
+        self.seat = 0
+        self.taken = 0
+
+    def read(self, content: bytes) -> None:
+        now = time.monotonic()
+        *origin, looks, moves, _, _, self.ride, self.seat, _, self.taken, _ = STREET.unpack_from(content, PEER_STATE.size)
+        place = PEER_STATE.size + STREET.size
+        for i in range(min(looks, MOST_LOOKS)):
+            look = STREET_LOOK.unpack_from(content, place + i * STREET_LOOK.size)
+            self.looks[look[0]] = look
+        place += MOST_LOOKS * STREET_LOOK.size
+        for i in range(min(moves, MOST_MOVES)):
+            move = STREET_MOVE.unpack_from(content, place + i * STREET_MOVE.size)
+            self.moves[move[0]] = (now, tuple(origin[j] + move[3 + j] / 100 for j in range(3)), move)
+        self.moves = {key: value for key, value in self.moves.items() if now - value[0] < 1.5}
+
+    def known(self, kind: int) -> list[tuple[int, tuple, tuple]]:
+        return [(key, place, move) for key, (_, place, move) in self.moves.items()
+                if key in self.looks and self.looks[key][1] == kind]
+
+    def text(self) -> str:
+        people, vehicles = self.known(PERSON), self.known(VEHICLE)
+        moving = sum(math.hypot(*move[6:9]) > 100 for _, _, move in vehicles)
+        flags = [sum(bool(move[1] & flag) for _, _, move in people) for flag in (DEAD, STREET_FIGHTING, COWERING)]
+        riding = sum(move[10] != 0 for _, _, move in people)
+        return (f"streets: {len(people)} people ({riding} in vehicles, {flags[0]} dead, {flags[1]} fight, "
+                f"{flags[2]} cower), {len(vehicles)} vehicles ({moving} drive), {len(self.moves)} in all")
+
+
 class Friend:
     def __init__(self, code: str, address: tuple[str, int] | None, port: int, versions: tuple[str, str],
                  friends: int = 1):
@@ -115,6 +167,7 @@ class Friend:
         self.heard_at = 0.0
         self.ping = 0
         self.theirs: tuple | None = None
+        self.street = Street()
 
     def now(self) -> int:
         return int((time.monotonic() - self.start) * 1000) + 1
@@ -171,16 +224,20 @@ class Friend:
             return
         self.received[speaker], self.heard_at, self.address = number, time.monotonic(), sender
         if speaker > 1 or (speaker == 1 and not self.is_host):  # another guest, passed on by the host
-            if len(content) == PEER_STATE.size:
-                self.others[speaker] = PEER_STATE.unpack(content)
+            if len(content) == GUEST_SIZE:
+                self.others[speaker] = PEER_STATE.unpack_from(content)
             return
         self.their_clock, self.player = sent_at, own
         self.ping = self.now() - echo if echo else self.ping
         if kind == BYE:
             print("\nThe other one said goodbye.")
             self.leave()
-        elif len(content) == PEER_STATE.size:
-            self.theirs = PEER_STATE.unpack(content)
+        elif len(content) == (GUEST_SIZE if self.is_host else HOST_SIZE):
+            self.theirs = PEER_STATE.unpack_from(content)
+            if self.is_host:
+                self.told = GUEST_END.unpack_from(content, PEER_STATE.size)
+            else:
+                self.street.read(content)
 
     def greet(self, kind: int, session: int, content: bytes, sender: tuple[str, int]) -> None:
         if self.is_host and kind == HELLO:
@@ -210,6 +267,131 @@ class Friend:
         self.send(self.key, STATE, self.session, content, self.sent, echo, player)
 
 
+class Hurt:
+    """Hurts the nearest person on the streets of the host, a third of their health at a time."""
+
+    EACH = 3.0  # seconds
+
+    def __init__(self) -> None:
+        self.harm: dict[int, int] = {}
+        self.left = self.EACH
+        self.victim = 0
+        self.start: tuple = ()
+        self.watched = 0.0
+
+    def step(self, street: Street, place: tuple, seconds: float) -> dict[int, int]:
+        self.left -= seconds
+        self.watched -= seconds
+        people = {key: (where, move) for key, where, move in street.known(PERSON) if not move[10]}
+        if self.victim and self.watched <= 0:
+            self.watched = 0.5
+            self.tell(people)
+        if self.left <= 0 and people:
+            self.left = self.EACH
+            if self.victim not in people or people[self.victim][1][1] & DEAD:
+                alive = [key for key, (_, move) in people.items() if not move[1] & DEAD]
+                self.victim = min(alive, key=lambda key: math.dist(people[key][0], place), default=0)
+                self.start = people[self.victim][0] if self.victim else ()
+            if self.victim:
+                self.harm[self.victim] = self.harm.get(self.victim, 0) + 334
+                distance = math.dist(people[self.victim][0], place)
+                print(f"  hurts person {self.victim}, {distance:.0f} m away: {self.harm[self.victim]}")
+        self.harm = {key: harm for key, harm in self.harm.items() if key in street.moves}
+        return self.harm
+
+    def tell(self, people: dict[int, tuple]) -> None:
+        """What becomes of the one who was hurt last."""
+        if self.victim not in people:
+            print(f"    person {self.victim} is not on foot here any more")
+            self.victim = 0
+            return
+        where, move = people[self.victim]
+        does = [name for flag, name in ((DEAD, "dead"), (STREET_FIGHTING, "fights"), (COWERING, "cowers"))
+                if move[1] & flag]
+        print(f"    person {self.victim}: {math.hypot(*move[6:9]) / 100:.1f} m/s, {math.dist(where, self.start):.0f} m "
+              f"from there{', ' if does else ''}{', '.join(does)}")
+
+
+def guest_end(harm: dict[int, int], ride: tuple[int, int] = (0, 0), vehicle: bytes = b"") -> bytes:
+    pairs = [part for pair in list(harm.items())[:MOST_HARM] for part in pair]
+    return (GUEST_END.pack(*ride, 0, 0, 0, *pairs, *[0] * (2 * MOST_HARM - len(pairs)))
+            + vehicle.ljust(OWN_VEHICLE.size, b"\0"))
+
+
+class Drive:
+    """Waits beside the player in a car, and drives in circles once they are in it, or after some time."""
+
+    WAITS, SPEED, RADIUS = 25.0, 7.0, 18.0  # seconds, metres per second, metres
+
+    def __init__(self, car: int) -> None:
+        self.car = car or BUFFALO
+        self.left = self.WAITS
+        self.angle = 0.0
+        self.center: tuple | None = None
+
+    def step(self, friend: Friend, seconds: float) -> tuple[tuple, tuple, tuple]:
+        """Where the car is, its way, and its front."""
+        own = FIRST_OWN_VEHICLE + friend.player
+        place = friend.theirs[:3]
+        if self.center is None:
+            self.center = (place[0] + 5 - self.RADIUS, place[1], place[2])  # it stands to the east of them
+        if friend.street.ride == own and self.left > 0:
+            print("  the player is in the car")
+            self.left = 0.0
+        self.left -= seconds
+        speed = self.SPEED if self.left <= 0 else 0.0
+        self.angle += speed / self.RADIUS * seconds
+        out = (math.cos(self.angle), math.sin(self.angle))
+        front = (-out[1], out[0], 0.0)
+        where = (self.center[0] + out[0] * self.RADIUS, self.center[1] + out[1] * self.RADIUS, self.center[2])
+        return where, tuple(part * speed for part in front), front
+
+    def vehicle(self, way: tuple) -> bytes:
+        heading = round((self.angle % (2 * math.pi)) / (2 * math.pi) * 4096) & 0xFFF
+        return OWN_VEHICLE.pack(self.car, 0, 0, 0, *(int(part * 100) for part in way), heading, 1, 0, 1, 0,
+                                *[0] * MOST_PARTS)
+
+
+class Extras:
+    """The streets of a pretend host: people who walk around the player, and cars that drive around them."""
+
+    # Models of the story, as those are there in each version of the game.
+    PEOPLE = (0x1AC332332A7E7C3F, 0xEB357E38621B8C2E)
+
+    def __init__(self, people: int, cars: int, car: int) -> None:
+        self.people, self.cars, self.car = people, cars, car or BUFFALO
+        self.angle = 0.0
+        self.center: tuple[float, ...] | None = None
+
+    @staticmethod
+    def move(key: int, angle: float, radius: float, speed: float, vehicle: int = 0) -> bytes:
+        out = (math.cos(angle), math.sin(angle))
+        way = (int(-out[1] * speed * 100), int(out[0] * speed * 100), 0)
+        heading = round((angle % (2 * math.pi)) / (2 * math.pi) * 4096) & 0xFFF
+        place = (int(out[0] * radius * 100), int(out[1] * radius * 100), 0)
+        return STREET_MOVE.pack(key, 0, NOBODY, *place, *way, heading, vehicle, -1 if vehicle else 0, 0)
+
+    def step(self, theirs: tuple, seconds: float) -> bytes:
+        if self.center is None or math.dist(self.center, theirs[:3]) > 60:
+            self.center = theirs[:3]
+        self.angle += seconds
+        looks, moves = [], []
+        for i in range(self.cars):
+            radius, speed = 14.0 + 4 * i, 8.0
+            angle = self.angle * speed / radius + i
+            looks.append(STREET_LOOK.pack(1 + i, VEHICLE, 0, 0, 0, 0, self.car))
+            moves.append(self.move(1 + i, angle, radius, speed))
+        for i in range(self.people):
+            radius, speed = 6.0 + i, 1.4
+            model = self.PEOPLE[i % len(self.PEOPLE)]
+            looks.append(STREET_LOOK.pack(101 + i, PERSON, 0, 0, 0, 0, model))
+            moves.append(self.move(101 + i, self.angle * speed / radius + 2 * i, radius, speed))
+        looks, moves = looks[:MOST_LOOKS], moves[:MOST_MOVES]
+        head = STREET.pack(*self.center, len(looks), len(moves), len(moves), 0, 0, 0, 0, 0, 0)
+        return (head + b"".join(looks).ljust(MOST_LOOKS * STREET_LOOK.size, b"\0")
+                + b"".join(moves).ljust(MOST_MOVES * STREET_MOVE.size, b"\0"))
+
+
 class Walk:
     """Stands for some seconds, walks a circle, runs a wider one, and jumps."""
 
@@ -218,8 +400,10 @@ class Walk:
     CLOSE = 1.2
     BLOW, EACH_BLOW = 30, 2.0  # thousandths of a full health, seconds
 
-    def __init__(self, index: int = 0, fights: bool = False) -> None:
+    def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0) -> None:
         self.index = index
+        self.gives, self.stars = gives, stars
+        self.time = 0.0
         self.fights = fights
         self.harm = 0
         self.until_blow = self.EACH_BLOW
@@ -240,11 +424,18 @@ class Walk:
             self.harm = (self.harm + self.BLOW) & 0xFFFF
         out = (math.cos(self.angle), math.sin(self.angle))
         x, y = (theirs[i] + out[i] * self.CLOSE for i in range(2))
+        return self.pack(theirs, (x, y, theirs[2]), (0, 0, 0), (-out[0], -out[1]), ALIVE | FIGHTING, opponent)
+
+    def pack(self, theirs: tuple, place: tuple, way: tuple, front: tuple, flags: int, opponent: int = NOBODY) -> bytes:
         harm = [self.harm if player == opponent else 0 for player in range(MOST_FRIENDS + 1)]
-        return PEER_STATE.pack(x, y, theirs[2], 0, 0, 0, -out[0], -out[1], self.look(theirs), 0, ALIVE | FIGHTING,
-                               self.jumps, NAMES[self.index].encode(), opponent, theirs[14], *harm)
+        # Some seconds after the start, as what they said at first is from before.
+        given, stars = (self.gives, self.stars) if self.time > 8 else (0, 0)
+        return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
+                               NAMES[self.index].encode(), opponent, stars, theirs[15], *harm,
+                               *[given] * (MOST_FRIENDS + 1), 0, 0)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
+        self.time += seconds
         if self.fights:
             return self.fight(theirs, seconds, opponent)
         place = theirs[:3]
@@ -261,8 +452,7 @@ class Walk:
         along = (-out[1], out[0])
         x, y = (self.center[i] + out[i] * self.RADIUS for i in range(2))
         way = (along[0] * speed, along[1] * speed, 0.0)
-        return PEER_STATE.pack(x, y, place[2], *way, *along, self.look(theirs), 0, ALIVE, self.jumps,
-                               NAMES[self.index].encode(), NOBODY, theirs[14], 0, 0, 0, 0)
+        return self.pack(theirs, (x, y, place[2]), way, along, ALIVE)
 
     def name(self) -> str:
         return "fights" if self.fights else self.PARTS[self.part][0]
@@ -275,6 +465,14 @@ def main() -> None:
     parser.add_argument("--host", action="store_true", help="wait for the console instead")
     parser.add_argument("--friends", type=int, default=1, choices=range(1, MOST_FRIENDS + 1), help="how many to play")
     parser.add_argument("--fights", action="store_true", help="hit the player, for 3 %% of their health every 2 seconds")
+    parser.add_argument("--hurts", action="store_true", help="hurt people on the streets of the host")
+    parser.add_argument("--rides", action="store_true", help="get into the vehicle of the host")
+    parser.add_argument("--drives", action="store_true", help="come in a car, and take the host along")
+    parser.add_argument("--gives", type=int, default=0, help="how many dollars everybody gets")
+    parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
+    parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host: how many walk around")
+    parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host: how many drive around")
+    parser.add_argument("--car", type=lambda text: int(text, 0), default=0, help="their model, as a number")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--game", default="01.003.001")
     parser.add_argument("--seconds", type=float, default=math.inf, help="stop after this time")
@@ -285,7 +483,7 @@ def main() -> None:
         parser.error("give the address of the host, or --host")
 
     versions = (args.game, args.menu)
-    walks = [Walk(i, args.fights) for i in range(args.friends)]
+    walks = [Walk(i, args.fights, args.gives, args.wanted) for i in range(args.friends)]
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]
         parts = [list(enumerate(walks))]  # the host speaks for all, without the number of the guest
@@ -293,6 +491,9 @@ def main() -> None:
     else:
         links = [Friend(args.code, (args.address, args.port), args.port, versions) for _ in walks]
         parts = [[(None, walk)] for walk in walks]
+    hurt = Hurt()
+    drive = Drive(args.car)
+    extras = Extras(args.people, args.cars, args.car)
     each = 1 / 30
     next_call = last_line = 0.0
     end = time.monotonic() + args.seconds
@@ -309,6 +510,22 @@ def main() -> None:
                 if friend.session:
                     for player, walk in walkers:
                         content = walk.step(friend.theirs, each, 1 if args.host else 0) if friend.theirs else b""
+                        if content and player == 0:
+                            content += extras.step(friend.theirs, each)
+                        elif content:
+                            harm, ride, vehicle = {}, (0, 0), b""
+                            if walk is walks[0]:
+                                harm = hurt.step(friend.street, friend.theirs[:3], each) if args.hurts else {}
+                                if args.rides and friend.street.ride and friend.street.seat == -1:
+                                    ride = (friend.street.ride, 0)
+                                    content = walk.pack(friend.theirs, friend.theirs[:3], friend.theirs[3:6],
+                                                        friend.theirs[6:8], ALIVE | RIDING)
+                                elif args.drives:
+                                    ride = (FIRST_OWN_VEHICLE + friend.player, -1)
+                                    where, way, front = drive.step(friend, each)
+                                    vehicle = drive.vehicle(way)
+                                    content = walk.pack(friend.theirs, where, way, front, ALIVE | RIDING)
+                            content += guest_end(harm, ride, vehicle)
                         friend.tell(content, friend.player if player is None else player)
                     if friend.theirs and is_telling:
                         show(friend, walkers)
@@ -330,7 +547,11 @@ def show(friend: Friend, walkers: list) -> None:
     others = ", ".join(f"{other[12].rstrip(bytes(1)).decode(errors='replace')} ({player + 1})"
                        for player, other in sorted(friend.others.items()))
     print(f"  {name}: {friend.ping:4} ms | they: {x:.1f} {y:.1f} {z:.1f}, {speed:.1f} m/s, flags {friend.theirs[10]} | "
-          f"hit {name} by {friend.theirs[15 + own]} | {name} {walkers[0][1].name()}" + (f", hears {others}" if others else ""), flush=True)
+          f"hit {name} by {friend.theirs[16 + own]}, gave {friend.theirs[20 + own]}, {friend.theirs[14]} stars, "
+          f"weapon {friend.theirs[24]:#x} | {name} {walkers[0][1].name()}" + (f", hears {others}" if others else ""),
+          flush=True)
+    if not friend.is_host and walkers[0][1].index == 0:
+        print(f"  {friend.street.text()}, the host is in {friend.street.ride:#x} at {friend.street.seat}", flush=True)
 
 
 if __name__ == "__main__":

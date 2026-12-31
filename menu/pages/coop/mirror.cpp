@@ -27,8 +27,8 @@ float paceFor(float speed, float behind) {
 }
 
 void Mirror::walk(const Person &person, const Vec3 &place, float heading, float pace) {
-    constexpr float each = 0.3F;   /* seconds */
     constexpr float corner = 0.2F; /* radians */
+    const float each = isOneOfMany_ && pace <= 1.0F ? 1.0F : 0.3F; /* seconds */
     if (!isWalking_ || since_ >= each || turnBetween(heading, heading_) > corner || pace != pace_) {
         menu::natives::pedGoTo.call(person, place, pace, Handle(), false, 0, 0.0F);
         isWalking_ = true;

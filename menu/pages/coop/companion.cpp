@@ -1,6 +1,7 @@
 #include "coop/companion.hpp"
 
 #include "coop/disguise.hpp"
+#include "coop/passenger.hpp"
 
 using namespace ol;
 
@@ -8,16 +9,6 @@ namespace {
 
 constexpr float nearPlayer = 60.0F;            /* metres */
 constexpr float farAway = 150.0F;
-
-/* The first seat behind or beside the driver that is free, or the driver's seat for none. */
-int32_t freeSeat(const Vehicle &vehicle) {
-    for (int32_t seat = seats::passenger; seat < vehicle.insideSeatCount(); seat++) {
-        if (vehicle.isSeatFree(seat)) {
-            return seat;
-        }
-    }
-    return seats::driver;
-}
 
 Vec3 besidePlayer() {
     constexpr float onFoot = 1.5F; /* metres */
@@ -76,6 +67,7 @@ void Companion::prepare(const Person &person) {
     person_ = person;
     walker_.forget();
     mirror_.forget();
+    arms_ = {};
     isHidden_ = false;
     isRiding_ = false;
     isInvincible_ = false;
@@ -96,6 +88,8 @@ void Companion::make(const Look &look, const Vec3 &place) {
         asker = this;
         outfit_ = look.outfit;
         isAsked_ = true;
+    } else {
+        untilLook_ = 0.0F; /* it makes somebody else, so ask again at once */
     }
 }
 
@@ -289,7 +283,18 @@ void Companion::measureHarm() {
     health_ = person_.health();
 }
 
-void Companion::mirror(const PeerState &state, float age, const Person &opponent) {
+void Companion::sit(const Company &company) {
+    constexpr float again = 2.0F; /* seconds */
+    untilSeat_ -= untilSeat_ > 0.0F ? frameSeconds() : 0.0F;
+    const bool isThere = person_.vehicle() == company.vehicle &&
+                         menu::natives::pedSeat.call<int32_t>(person_) == company.seat;
+    if (!isThere && untilSeat_ <= 0.0F && company.vehicle.isSeatFree(company.seat)) {
+        untilSeat_ = again;
+        person_.enter(company.vehicle, company.seat);
+    }
+}
+
+void Companion::mirror(const PeerState &state, float age, const Company &company) {
     constexpr float inSight = 150.0F; /* metres: further away the world is not there, and they would fall */
     harm_ = 0;
     const Player player = Player::current();
@@ -322,20 +327,29 @@ void Companion::mirror(const PeerState &state, float age, const Person &opponent
     if (!person_) {
         return;
     }
-    const bool isGone = state.is(PeerState::Riding) || state.is(PeerState::Away) || isInCutscene();
+    const bool isRiding = state.is(PeerState::Riding);
+    const bool isGone = (isRiding && !company.vehicle) || state.is(PeerState::Away) || isInCutscene();
     setHidden(isGone);
-    if (isGone) {
+    if (isGone || isRiding) {
         protect(true);
         health_ = 0;
         mirror_.forget();
+        if (!isGone) {
+            sit(company);
+        }
         return;
+    }
+    untilSeat_ = 0.0F;
+    if (person_.vehicle()) {
+        person_.setPosition(state.place()); /* which takes them out of it */
     }
     protect(false);
     if (health_ == 0) {
         menu::natives::entityOnlyHurtByPlayer.call(person_, true, 0);
     }
     measureHarm();
-    mirror_.follow(person_, state, age, opponent);
+    arms_.hold(person_, state.weapon);
+    mirror_.follow(person_, state, age, company.opponent);
 }
 
 void Companion::letGo() {

@@ -1,5 +1,6 @@
 #include "coop/peer.hpp"
 
+#include "coop/arms.hpp"
 #include "coop/companion.hpp"
 #include "coop/disguise.hpp"
 #include "ol/world.hpp"
@@ -68,9 +69,12 @@ PeerState ownState(uint32_t jumps, const OwnLook &look) {
         .jumps = jumps,
         .name = {},
         .opponent = PeerState::nobody,
-        .unused = 0,
+        .stars = 0,
         .minutes = static_cast<uint16_t>((now.hour * 60) + now.minute),
         .harm = {},
+        .given = {},
+        .weapon = weaponOf(player),
+        .unused = 0,
     };
     copyText(state.name, look.name);
     return state;

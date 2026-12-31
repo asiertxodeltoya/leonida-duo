@@ -1,0 +1,470 @@
+#include "coop/crowd.hpp"
+
+#include "coop/companion.hpp"
+
+using namespace ol;
+
+namespace {
+
+/* What the game is making. It makes one of each kind at a time, and answers with a plain function. */
+Crowd *asker;
+uint16_t askedPerson; /* its id, or 0 */
+uint16_t askedVehicle;
+
+/* Whether the game has all the data of somebody. The others are left alone. */
+bool isComplete(uintptr_t person) {
+    auto *const partsOf = menu::addresses::personParts.function<uintptr_t(uint32_t number)>();
+    return partsOf && partsOf(memory::read<uint32_t>(person + values::entityId.get())) != 0;
+}
+
+/* Parked vehicles stay, as the host does not tell about theirs. The one that the player just left stays too. */
+bool isTraffic(const Entity &entity) {
+    const Vehicle vehicle(entity.handle());
+    return !vehicle.isSeatFree(seats::driver) && vehicle != Player::current().lastVehicle();
+}
+
+/* Those in a vehicle go when it is gone, or it would stand there without a driver. */
+bool isPasserby(const Entity &entity) {
+    return !Person(entity.handle()).vehicle() && isComplete(entity.object());
+}
+
+} // namespace
+
+Crowd::Extra *Crowd::find(uint16_t id) {
+    for (Extra &extra : extras_) {
+        if (id != 0 && extra.move.id == id) {
+            return &extra;
+        }
+    }
+    return nullptr;
+}
+
+const Crowd::Extra *Crowd::find(uint16_t id) const {
+    for (const Extra &extra : extras_) {
+        if (id != 0 && extra.move.id == id) {
+            return &extra;
+        }
+    }
+    return nullptr;
+}
+
+Vehicle Crowd::vehicle(uint16_t id) const {
+    const Extra *const extra = find(id);
+    return extra && extra->look.kind == StreetLook::Vehicle && !extra->isTaken ? Vehicle(extra->entity.handle())
+                                                                                : Vehicle();
+}
+
+void Crowd::read(const Street &news) {
+    center_ = {.x = news.origin[0], .y = news.origin[1], .z = news.origin[2]};
+    ride_ = news.ride;
+    isKnown_ = true;
+    silence_ = 0.0F;
+    for (int32_t i = 0; i < news.moveCount; i++) {
+        const StreetMove &move = news.moves[i];
+        Extra *extra = find(move.id);
+        for (int32_t j = 0; !extra && move.id != 0 && j < most; j++) {
+            if (extras_[j].move.id == 0) {
+                extra = &extras_[j];
+                *extra = {};
+            }
+        }
+        if (!extra) {
+            continue;
+        }
+        extra->move = move;
+        extra->silence = 0.0F;
+        extra->place = center_ + unpackVector(move.place);
+        extra->way = unpackVector(move.way);
+    }
+    for (int32_t i = 0; i < news.lookCount; i++) {
+        const StreetLook &look = news.looks[i];
+        const bool isKind = look.kind == StreetLook::Person || look.kind == StreetLook::Vehicle;
+        if (Extra *const extra = find(look.id); extra && isKind) {
+            extra->look = look;
+        }
+    }
+}
+
+void Crowd::takeOffered() {
+    Extra *const extra = ride_.seat == seats::driver ? find(ride_.vehicle) : nullptr;
+    if (!offered_ || !extra || extra->look.kind != StreetLook::Vehicle || extra->entity ||
+        extra->look.model != offered_.model()) {
+        return;
+    }
+    offered_.setInvincible(true);
+    extra->entity = offered_;
+    log("[street] the host drives it now");
+}
+
+/* --- The streets of this console --------------------------------------------------------------- */
+
+void Crowd::clearStreet(EntityKind kind) {
+    constexpr float radius = 250.0F; /* metres */
+    constexpr int32_t mostPerFrame = 6;
+    const Vec3 center = Player::current().position();
+    int32_t left = mostPerFrame;
+    for (const uintptr_t object : EntityList(kind)) {
+        if (left == 0) {
+            return;
+        }
+        if (isRemoved(object) || objectPosition(object).distance(center) > radius) {
+            continue;
+        }
+        const Entity entity = Entity::of(object);
+        const bool isWanted = entity.isStreetLife() &&
+                              (kind == EntityKind::Vehicle ? isTraffic(entity) : isPasserby(entity));
+        if (isWanted && entity.remove()) {
+            left--;
+        }
+    }
+}
+
+/* The game puts nobody new there as long as it hears this in every frame. */
+void Crowd::empty() {
+    constexpr float none = 0.0F;
+    constexpr float atFirst = 4.0F; /* seconds, in which all the others go */
+    constexpr float later = 0.5F;
+    menu::natives::peopleDensity.call(none);
+    menu::natives::streetPeopleDensity.call(none);
+    menu::natives::scenarioDensity.call(none);
+    menu::natives::trafficDensity.call(none);
+    sinceShown_ += frameSeconds();
+    untilClear_ -= frameSeconds();
+    if (sinceShown_ < atFirst || untilClear_ <= 0.0F) {
+        untilClear_ = later;
+        clearStreet(EntityKind::Vehicle);
+        clearStreet(EntityKind::Person);
+    }
+}
+
+/* --- Making them ------------------------------------------------------------------------------ */
+
+void Crowd::refuse(uint64_t model) {
+    refused_[nextRefused_] = model;
+    nextRefused_ = (nextRefused_ + 1) % mostRefused;
+}
+
+bool Crowd::isRefused(uint64_t model) const {
+    for (const uint64_t each : refused_) {
+        if (each == model) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* These run also when nobody wants them any more. */
+void Crowd::personAppeared(const Person &person) {
+    constexpr int32_t untilTold = -1;
+    Extra *const extra = asker->find(askedPerson);
+    askedPerson = 0;
+    if (!extra || !asker->isShown_ || extra->entity) {
+        person.remove();
+        return;
+    }
+    if (!person) {
+        asker->refuse(extra->look.model);
+        return;
+    }
+    person.keep();
+    menu::natives::pedIgnoreEvents.call(person, true); /* or they would do something else than on the other console */
+    menu::natives::entityOnlyHurtByPlayer.call(person, true, 0);
+    menu::natives::pedStandStill.call(person, untilTold);
+    extra->entity = person;
+}
+
+void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
+    Extra *const extra = asker->find(askedVehicle);
+    askedVehicle = 0;
+    if (!extra || !asker->isShown_ || extra->entity || extra->isTaken) {
+        vehicle.remove();
+        return;
+    }
+    if (!vehicle) {
+        if (result == VehicleResult::NotLoaded) {
+            asker->refuse(extra->look.model);
+        }
+        return;
+    }
+    vehicle.setInvincible(true); /* it breaks only when it does so on the other console */
+    vehicle.startEngine();
+    extra->entity = vehicle;
+}
+
+/* The nearest one of each kind that is not there yet. */
+void Crowd::makeNext() {
+    constexpr float soon = 1.0F; /* seconds: the others may be gone already */
+    const Vec3 center = Player::current().position();
+    const Extra *person = nullptr;
+    const Extra *vehicle = nullptr;
+    for (const Extra &extra : extras_) {
+        if (extra.move.id == 0 || extra.look.kind == 0 || extra.entity || extra.isTaken || extra.silence > soon ||
+            extra.move.is(StreetMove::Dead) || isRefused(extra.look.model)) {
+            continue;
+        }
+        const Extra *&best = extra.look.kind == StreetLook::Vehicle ? vehicle : person;
+        /* A driver appears in their seat. */
+        const bool isWaiting = extra.move.vehicle != 0 && !this->vehicle(extra.move.vehicle);
+        if (!isWaiting && (!best || extra.place.distance(center) < best->place.distance(center))) {
+            best = &extra;
+        }
+    }
+    asker = this;
+    if (vehicle && askedVehicle == 0) {
+        const VehicleRequest request = {
+            .model = static_cast<VehicleModel>(vehicle->look.model),
+            .position = vehicle->place,
+            .forward = unpackTurn(vehicle->move.turn).forward,
+            .look = {},
+            .seenFrom = {},
+            .inTheAir = true, /* it is set to its place anyway */
+        };
+        askedVehicle = requestVehicle(request, vehicleAppeared) ? vehicle->move.id : 0;
+    }
+    if (person && askedPerson == 0) {
+        const PersonRequest request = {
+            .model = person->look.model,
+            .position = person->place,
+            .forward = unpackTurn(person->move.turn).forward.horizontal().normalized(),
+            .outfit = person->look.variant,
+        };
+        askedPerson = requestPerson(request, personAppeared) ? person->move.id : 0;
+    }
+}
+
+void Crowd::remove(Extra &extra) {
+    if (extra.entity && !extra.isTaken) {
+        if (extra.look.kind == StreetLook::Vehicle) {
+            removeOrLeave(Vehicle(extra.entity.handle()));
+        } else {
+            extra.entity.remove();
+        }
+    }
+    if (extra.isTaken && taken_ == extra.move.id) {
+        taken_ = 0;
+    }
+    extra = {};
+}
+
+/* --- What they do ----------------------------------------------------------------------------- */
+
+void Crowd::drive(Extra &extra) {
+    constexpr float longestGuess = 0.4F; /* seconds */
+    const Vehicle vehicle(extra.entity.handle());
+    const Player player = Player::current();
+    const bool isDriver = player.vehicle() == vehicle && seatOf(player) == seats::driver;
+    const bool isHostDriver = ride_.vehicle == extra.move.id && ride_.seat == seats::driver;
+    if (isDriver && !isHostDriver) {
+        extra.isTaken = true;
+        taken_ = extra.move.id;
+        vehicle.setInvincible(false);
+        vehicle.letEngineStop();
+        vehicle.letGo();
+        extra.entity = {};
+        log("[street] drives away with a vehicle of the host");
+        return;
+    }
+    const float ahead = extra.silence < longestGuess ? extra.silence : longestGuess;
+    glide(vehicle, extra.place + (extra.way * ahead), extra.way, unpackTurn(extra.move.turn));
+}
+
+/* Only the player here can hurt them, and the console of the host decides what comes of it. */
+void Crowd::measureHarm(Extra &extra, const Person &person) {
+    const int32_t most = person.maxHealth();
+    const int32_t now = person.health();
+    if (most > 0 && now < extra.health) {
+        const int32_t part = now > 0 ? (extra.health - now) * PeerState::fullHealth / most : PeerState::fullHealth;
+        extra.harm = static_cast<uint16_t>(extra.harm + (part < 1 ? 1 : part));
+        extra.mirror.flinch();
+    }
+    extra.health = now;
+}
+
+bool Crowd::standsUp(Extra &extra, const Person &person) {
+    constexpr float untilTold = 2.0F; /* seconds: the host has said by then that they died there too */
+    if (extra.move.is(StreetMove::Dead)) {
+        if (!extra.isDown && person.isAlive()) {
+            person.kill();
+        }
+        extra.isDown = true;
+        return false;
+    }
+    measureHarm(extra, person);
+    if (person.isAlive()) {
+        extra.fallen = 0.0F;
+        return true;
+    }
+    extra.fallen += frameSeconds();
+    if (extra.fallen >= untilTold) {
+        extra.fallen = 0.0F;
+        person.revive();
+        extra.health = 0;
+        extra.mirror.forget();
+    }
+    return false;
+}
+
+/* Returns whether they belong into a vehicle. */
+bool Crowd::sit(Extra &extra, const Person &person) {
+    constexpr float again = 5.0F; /* seconds: the player here may have pulled them out */
+    extra.untilSeat -= extra.untilSeat > 0.0F ? frameSeconds() : 0.0F;
+    const Vehicle riding = person.vehicle();
+    const Vehicle wanted = vehicle(extra.move.vehicle);
+    if (!wanted) {
+        if (riding && extra.untilSeat <= 0.0F) {
+            menu::natives::pedLeaveVehicle.call(person, 0, 0);
+            extra.untilSeat = again;
+            extra.mirror.forget();
+        }
+        return static_cast<bool>(riding);
+    }
+    if (riding != wanted && extra.untilSeat <= 0.0F && wanted.isSeatFree(extra.move.seat)) {
+        person.enter(wanted, extra.move.seat);
+        extra.untilSeat = again;
+        extra.mirror.forget();
+    }
+    return true;
+}
+
+void Crowd::act(Extra &extra, List<const Person> players) {
+    constexpr int32_t untilTold = -1;
+    const Person person(extra.entity.handle());
+    if (!standsUp(extra, person) || sit(extra, person)) {
+        return;
+    }
+    if (extra.look.weapon != 0) {
+        extra.arms.hold(person, extra.look.weapon);
+    }
+    const bool isCowering = extra.move.is(StreetMove::Cowering);
+    if (isCowering != extra.isCowering) {
+        extra.isCowering = isCowering;
+        extra.mirror.forget();
+        if (isCowering) {
+            menu::natives::pedCower.call(person, untilTold, Handle(), 0);
+        } else {
+            person.stop();
+        }
+    }
+    if (isCowering) {
+        return;
+    }
+    const Vec3 forward = unpackTurn(extra.move.turn).forward;
+    PeerState state = {};
+    state.position[0] = extra.place.x;
+    state.position[1] = extra.place.y;
+    state.position[2] = extra.place.z;
+    state.velocity[0] = extra.way.x;
+    state.velocity[1] = extra.way.y;
+    state.velocity[2] = extra.way.z;
+    state.forward[0] = forward.x;
+    state.forward[1] = forward.y;
+    extra.mirror.beOneOfMany();
+    const bool isFighting = extra.move.is(StreetMove::Fighting) && extra.move.opponent < players.size();
+    extra.mirror.follow(person, state, extra.silence, isFighting ? players[extra.move.opponent] : Person());
+}
+
+void Crowd::tellCount() {
+    constexpr int32_t matters = 15;
+    int32_t now = 0;
+    for (const Extra &extra : extras_) {
+        now += extra.entity.handle() ? 1 : 0;
+    }
+    if ((now == 0) != (told_ == 0) || now - told_ > matters || told_ - now > matters) {
+        char line[64];
+        log(TextWriter(line).append("[street] ", now, " of the host are here").text());
+        told_ = now;
+    }
+}
+
+void Crowd::update(const Street *news, List<const Person> players) {
+    constexpr float begins = 120.0F; /* metres to the host */
+    constexpr float ends = 170.0F;
+    constexpr float longestSilence = 3.0F; /* seconds */
+    constexpr float isGone = 1.5F;         /* somebody that the host does not mention any more */
+    silence_ += frameSeconds();
+    if (news) {
+        read(*news);
+    }
+    const Player player = Player::current();
+    const bool isNear = isKnown_ && player && player.distanceTo(center_) < (isShown_ ? ends : begins);
+    if (!isNear || silence_ > longestSilence || Player::isTeleporting() || isInCutscene()) {
+        leave();
+        return;
+    }
+    if (!isShown_) {
+        isShown_ = true;
+        sinceShown_ = 0.0F;
+        log("[street] the streets are those of the host now");
+    }
+    empty();
+    takeOffered();
+    offered_ = {};
+    for (Extra &extra : extras_) {
+        if (extra.move.id == 0) {
+            continue;
+        }
+        extra.silence += frameSeconds();
+        if (extra.silence > isGone) {
+            remove(extra);
+        } else if (!extra.entity) {
+            extra.entity = {}; /* the game may have removed it */
+            extra.health = 0;
+            extra.arms = {};
+            extra.isDown = false;
+            extra.isCowering = false;
+        } else if (extra.look.kind == StreetLook::Vehicle) {
+            drive(extra);
+        } else {
+            act(extra, players);
+        }
+    }
+    makeNext();
+    tellCount();
+}
+
+void Crowd::write(GuestMessage &message) const {
+    message.taken = taken_;
+    int32_t size = 0;
+    for (int32_t i = 0; i < most; i++) {
+        /* From another one on each time, as there may be more than fit. */
+        const Extra &extra = extras_[(frameNumber() + static_cast<uint32_t>(i)) % most];
+        if (extra.harm != 0 && size < GuestMessage::mostHarm) {
+            message.harm[size++] = {.id = extra.move.id, .harm = extra.harm};
+        }
+    }
+}
+
+uint16_t Crowd::idOf(const Vehicle &vehicle) const {
+    for (const Extra &extra : extras_) {
+        if (vehicle && extra.look.kind == StreetLook::Vehicle && extra.entity == vehicle) {
+            return extra.move.id;
+        }
+    }
+    return 0;
+}
+
+void Crowd::leave() {
+    if (!isShown_) {
+        return;
+    }
+    for (Extra &extra : extras_) {
+        remove(extra);
+    }
+    menu::natives::peopleFill.call();
+    menu::natives::trafficFill.call();
+    log("[street] the streets are the own ones again");
+    forget();
+}
+
+void Crowd::forget() {
+    for (Extra &extra : extras_) {
+        extra = {};
+    }
+    askedPerson = 0; /* whoever comes now is not wanted any more */
+    askedVehicle = 0;
+    taken_ = 0;
+    offered_ = {};
+    told_ = 0;
+    isKnown_ = false;
+    isShown_ = false;
+}

@@ -4,9 +4,12 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Task | Who | Its files in `menu/pages/coop/` | State |
 |---|---|---|---|
-| Blows and damage between friends | A | `mirror`, `companion`, `friend` | in 0.5.0, not tried on a console yet |
-| Weapons in the hands of friends, aiming, shots that are seen | | `arms` (new) | free |
-| Vehicles: see a friend drive, ride along, damage | | `vehicles` (new) | free |
+| Blows and damage between friends | A | `mirror`, `companion`, `friend` | in 0.5.0, both ways work with `coop_friend.py` |
+| Streets of the host: traffic, people and what they do | A | `street`, `shepherd`, `crowd`, `glide` | in 0.6.0, the side of the host works with `coop_friend.py`, that of a guest is not tried yet |
+| Vehicles together: ride along, change the driver, see the one of a guest with its paint | A | `garage`, `passenger` | riding with a friend works on a console with 0.7.0; changing the driver is not tried yet |
+| Money and police together | A | `loot`, `chase` | tried on a console with 0.7.0, see below |
+| Weapons: aiming, and shots that are seen (`arms` already puts the right one in their hands) | | `arms` | free |
+| Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
 | Weather of the host | | `weather` (new) | free |
 | Missions: tell which one the host plays, start it for all | | `missions` (new) | free |
 | Missions: shared enemies and targets | | `missions`, `enemies` (new) | after the one above |
@@ -19,4 +22,8 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | What | Version | Who looks at it |
 |---|---|---|
 | Fighting a friend looks out of step | 0.4.1 | A, see 0.5.0 |
-| Everybody has their own missions, traffic and people | 0.4.1 | see the tasks |
+| Everybody has their own missions | 0.4.1 | see the tasks |
+| Everybody has their own traffic and people | 0.5.0 | A, see 0.6.0 |
+| A part of the money was split again | 0.7.0 | A, see 0.7.1 |
+| A passenger ended up in the seat of the driver | 0.7.0 | A, see 0.7.1 |
+| Nobody runs away or calls the police when a guest hurts somebody | 0.7.0 | A, see 0.7.1 |

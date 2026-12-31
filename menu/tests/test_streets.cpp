@@ -1,0 +1,1335 @@
+#include "check.hpp"
+#include "fake_natives.hpp"
+#include "game.hpp"
+#include "recorded.hpp"
+
+#include "coop/cast.hpp"
+#include "coop/crowd.hpp"
+#include "coop/friend.hpp"
+#include "coop/garage.hpp"
+#include "coop/passenger.hpp"
+#include "coop/shepherd.hpp"
+#include "core/link_box.hpp"
+#include "core/outfit_abi.hpp"
+#include "core/shared.hpp"
+#include "core/spawn_abi.hpp"
+#include "ol/ol.hpp"
+
+#include <cstring>
+#include <map>
+
+using namespace ol;
+
+namespace {
+
+/* A small city: people and vehicles in the lists of the game, with all that natives tell about them. */
+struct Thing {
+    Vec3 position;
+    Vec3 velocity;
+    int32_t health = 200;
+    int32_t riding = -1; /* the slot of the vehicle */
+    int32_t seat = 0;
+    int32_t foe = -1;    /* 0 for the player */
+    bool isCowering = false;
+};
+
+constexpr int32_t mostPeopleHere = 80;
+constexpr int32_t mostVehiclesHere = 40;
+constexpr int32_t mostThings = mostPeopleHere + mostVehiclesHere;
+constexpr size_t objectSize = 0x200;
+constexpr size_t originField = 0x90;
+constexpr size_t archetypeField = 0x20;
+constexpr size_t modelField = 0x60;
+constexpr size_t numberField = 0x9c;
+constexpr size_t placeField = 0xa0;
+constexpr size_t cellField = 0xb0;
+constexpr size_t rightField = 0x60;
+constexpr size_t seatsField = 0x10;
+constexpr uint32_t outInWorld = 0x4;
+constexpr uint32_t ofStreet = 1U << 18U;
+constexpr uint32_t ofMenu = 7U << 18U;
+constexpr uint64_t walkerModel = lucia; /* so that a friend can be made, too */
+constexpr uint64_t carModel = 0x2222;
+constexpr uint64_t firstHandle = 0x100;
+
+struct Pool {
+    const void *items;
+    uint32_t stride;
+    uint32_t count;
+    uint8_t unknown[0x10];
+    const void *flags;
+};
+
+alignas(16) uint8_t objects[mostThings][objectSize];
+uint32_t flags[mostThings];
+Thing things[mostThings];
+alignas(8) uint8_t archetypes[2][0x80]; /* of people and of vehicles */
+uint8_t riders[mostVehiclesHere][0x40];
+const Pool peoplePool = {.items = objects, .stride = objectSize, .count = mostPeopleHere, .unknown = {}, .flags = flags};
+const Pool vehiclePool = {.items = objects[mostPeopleHere],
+                          .stride = objectSize,
+                          .count = mostVehiclesHere,
+                          .unknown = {},
+                          .flags = flags + mostPeopleHere};
+const void *lists[5];
+int32_t playerRides; /* the slot, or -1 */
+int32_t playerSeat;
+int32_t removed;
+uint32_t outside;
+std::map<uint64_t, int32_t> damaged; /* by the handle */
+int32_t cowerCalls;
+
+Handle handleOf(int32_t slot) {
+    return {.lo = firstHandle + static_cast<uint64_t>(slot), .hi = 1};
+}
+
+int32_t slotOf(const void *handle) {
+    Handle value;
+    std::memcpy(&value, handle, sizeof value);
+    const uint64_t slot = value.lo - firstHandle;
+    return value.hi == 1 && slot < mostThings && flags[slot] != 0 ? static_cast<int32_t>(slot) : -1;
+}
+
+template <typename T> void set(int32_t slot, size_t field, const T &value) {
+    std::memcpy(objects[slot] + field, &value, sizeof value);
+}
+
+void moveTo(int32_t slot, const Vec3 &position) {
+    things[slot].position = position;
+    set(slot, placeField, position);
+}
+
+int32_t put(EntityKind kind, const Vec3 &position, uint32_t origin) {
+    const bool isVehicle = kind == EntityKind::Vehicle;
+    int32_t slot = isVehicle ? mostPeopleHere : 0;
+    const int32_t end = isVehicle ? mostThings : mostPeopleHere;
+    while (slot < end - 1 && flags[slot] != 0) {
+        slot++;
+    }
+    CHECK_EQUAL(flags[slot], 0U);
+    static uint32_t number;
+    const void *const archetype = archetypes[isVehicle ? 1 : 0];
+    std::memset(objects[slot], 0, objectSize);
+    flags[slot] = 0x1ffff;
+    things[slot] = {};
+    moveTo(slot, position);
+    set(slot, fake::kindField, kind);
+    set(slot, fake::presenceField, uint8_t{0x3});
+    set(slot, fake::forwardField, Vec3{.y = 1.0F});
+    set(slot, rightField, Vec3{.x = 1.0F});
+    set(slot, archetypeField, archetype);
+    set(slot, originField, origin | outInWorld);
+    set(slot, numberField, (++number * 1000U) + static_cast<uint32_t>(slot));
+    if (isVehicle) {
+        std::memset(riders[slot - mostPeopleHere], 0xff, sizeof riders[0]);
+    }
+    return slot;
+}
+
+int32_t putPerson(float x, float y = 0.0F, uint32_t origin = ofStreet) {
+    return put(EntityKind::Person, fake::playerPosition + Vec3{.x = x, .y = y}, origin);
+}
+
+int32_t putCar(float x, float y = 0.0F, uint32_t origin = ofStreet) {
+    return put(EntityKind::Vehicle, fake::playerPosition + Vec3{.x = x, .y = y}, origin);
+}
+
+void sit(int32_t person, int32_t car, int32_t seat) {
+    things[person].riding = car;
+    things[person].seat = seat;
+    const uint32_t number = 1;
+    std::memcpy(riders[car - mostPeopleHere] + seatsField + (static_cast<size_t>(seat + 1) * 4), &number, 4);
+}
+
+uintptr_t findObject(const Handle *handle) {
+    const int32_t slot = slotOf(handle);
+    return slot >= 0 ? reinterpret_cast<uintptr_t>(objects[slot]) : fake::entityObject(handle);
+}
+
+void findHandle(uintptr_t object, Handle *out, int32_t /*mode*/) {
+    *out = handleOf(static_cast<int32_t>((object - reinterpret_cast<uintptr_t>(objects)) / objectSize));
+}
+
+void removeThing(uintptr_t object) {
+    const auto slot = static_cast<int32_t>((object - reinterpret_cast<uintptr_t>(objects)) / objectSize);
+    CHECK(flags[slot] != 0);
+    flags[slot] = 0;
+    removed++;
+}
+
+uintptr_t ridersOf(uint32_t number) {
+    return reinterpret_cast<uintptr_t>(riders[(number % 1000) - mostPeopleHere]);
+}
+
+/* What the game keeps about each vehicle: all have four seats. */
+constexpr uint8_t layout[] = {4};
+const void *const layouts[2] = {layout, nullptr};
+
+uintptr_t dataOf(uint32_t /*number*/) {
+    return reinterpret_cast<uintptr_t>(layouts);
+}
+
+uintptr_t partsOf(uint32_t number) {
+    return number;
+}
+
+void answer(NativeContext *context, const Handle &value) {
+    std::memcpy(context->result, &value, sizeof value);
+}
+
+/* A native about one of them. The player is nobody of them. */
+template <auto tell> void about(NativeContext *context) {
+    if (const int32_t slot = slotOf(context->args); slot >= 0) {
+        tell(things[slot], context);
+    }
+}
+
+void tellPosition(NativeContext *context) {
+    const int32_t slot = slotOf(context->args);
+    const Vec3 &position = slot >= 0 ? things[slot].position : fake::playerPosition;
+    std::memcpy(context->result, &position, sizeof position);
+}
+
+void tellVehicle(NativeContext *context) {
+    const int32_t slot = slotOf(context->args);
+    const int32_t riding = slot >= 0 ? things[slot].riding : playerRides;
+    answer(context, riding >= 0 ? handleOf(riding) : Handle());
+}
+
+void tellSeat(NativeContext *context) {
+    const int32_t slot = slotOf(context->args);
+    context->result[0].i = slot >= 0 ? things[slot].seat : playerSeat;
+}
+
+void tellCombat(NativeContext *context) {
+    const int32_t slot = slotOf(context->args);
+    const bool isPlayer = std::memcmp(context->args + 2, &fake::player, sizeof fake::player) == 0;
+    context->result[0].u = slot >= 0 && isPlayer && things[slot].foe == 0 ? 1 : 0;
+}
+
+void damage(NativeContext *context) {
+    Handle handle;
+    std::memcpy(&handle, context->args, sizeof handle);
+    damaged[handle.lo] += static_cast<int32_t>(context->args[2].i);
+}
+
+void enter(NativeContext *context) {
+    const int32_t person = slotOf(context->args);
+    const int32_t car = slotOf(context->args + 2);
+    CHECK(person >= 0 && car >= mostPeopleHere);
+    sit(person, car, static_cast<int32_t>(context->args[4].i));
+}
+
+using RequestModel = test::Recorded<natives::modelRequest>;
+using ModelLoaded = test::Recorded<natives::modelLoaded>;
+using OutfitLoaded = test::Recorded<natives::outfitLoaded>;
+using MaxHealth = test::Recorded<natives::pedMaxHealth>;
+using Traffic = test::Recorded<menu::natives::trafficDensity>;
+using People = test::Recorded<menu::natives::peopleDensity>;
+using FillTraffic = test::Recorded<menu::natives::trafficFill>;
+using FillPeople = test::Recorded<menu::natives::peopleFill>;
+using OnlyHurtByPlayer = test::Recorded<menu::natives::entityOnlyHurtByPlayer>;
+using GoTo = test::Recorded<menu::natives::pedGoTo>;
+using Flee = test::Recorded<menu::natives::pedFlee>;
+using Attack = test::Recorded<natives::pedAttack>;
+using Cutscene = test::Recorded<menu::natives::cutscenePlaying>;
+
+uintptr_t createPerson(const detail::PersonOptions *request) {
+    Vec3 position;
+    std::memcpy(&position, request->position, sizeof position);
+    return reinterpret_cast<uintptr_t>(objects[put(EntityKind::Person, position, ofMenu)]);
+}
+
+int32_t createVehicle(const detail::VehicleOptions *request, const void * /*extras*/, detail::VehicleAnswer *result) {
+    CHECK_EQUAL(request->model, carModel);
+    const Vec3 position = {.x = request->position[0], .y = request->position[1], .z = request->position[2]};
+    put(EntityKind::Vehicle, position, ofMenu);
+    *result = detail::VehicleAnswer::Queued;
+    return 1;
+}
+
+/* The game's hash table of models. */
+constexpr uint32_t modelPlaces[] = {0x77, 0x78};
+constexpr uint64_t models[] = {walkerModel, carModel};
+struct ModelTable {
+    uint32_t unknown1 = 0;
+    uint32_t buckets = 1;
+    uint32_t unknown2 = 0;
+    uint32_t count = 2;
+    const uint64_t *names = models;
+    uint64_t unknown3 = 0;
+    const uint32_t *places = modelPlaces;
+    uint8_t unknown4[0x38] = {};
+};
+ModelTable modelTable;
+
+detail::GameOutfit findOutfit(uint64_t /*wanted*/, uint32_t variant) {
+    return {.id = 0xabcd00000001, .variant = variant};
+}
+
+void loadOutfit(const detail::GameOutfit * /*clothes*/, int32_t, void *, detail::OutfitLoadOptions) {}
+void releaseOutfit(const detail::GameOutfit * /*clothes*/) {}
+void addPerson(uintptr_t, uint32_t, bool, uintptr_t, int32_t, int32_t, bool, bool, bool) {}
+
+/* What the city needs in a game that has just begun. */
+void startCityAgain() {
+    test::putRest(needs<Crowd::needs, Shepherd::needs, Garage::needs, Passenger::needs, menu::natives::cutscenePlaying>);
+    std::memset(flags, 0, sizeof flags);
+    std::memcpy(archetypes[0] + modelField, &walkerModel, sizeof walkerModel);
+    std::memcpy(archetypes[1] + modelField, &carModel, sizeof carModel);
+    lists[static_cast<int32_t>(EntityKind::Person)] = &peoplePool;
+    lists[static_cast<int32_t>(EntityKind::Vehicle)] = &vehiclePool;
+    playerRides = -1;
+    playerSeat = seats::driver;
+    removed = 0;
+    cowerCalls = 0;
+    damaged.clear();
+    test::put(addresses::entityLists, lists);
+    test::put(addresses::entityObject, findObject);
+    test::put(addresses::entityHandle, findHandle);
+    test::put(addresses::entityDelete, removeThing);
+    test::put(addresses::vehicleDelete, removeThing);
+    test::put(addresses::vehicleRiders, ridersOf);
+    test::put(addresses::vehicleData, dataOf);
+    test::put(values::vehicleLayout, 0);
+    test::put(values::layoutSeats, 0);
+    test::remove(natives::vehicleInsideSeats);
+    test::put(menu::addresses::personParts, partsOf);
+    test::put(values::vehicleSeats, seatsField);
+    test::put(values::entityPresence, fake::presenceField);
+    test::put(values::entityArchetype, archetypeField);
+    test::put(values::archetypeModel, modelField);
+    test::put(values::entityOrigin, originField);
+    test::put(values::entityId, numberField);
+    test::put(values::entityPlace, placeField);
+    test::put(values::entityCell, cellField);
+    test::put(values::entityRight, rightField);
+    test::put(addresses::modelTable, &modelTable.buckets);
+    test::put(addresses::outside, &outside);
+    test::put(addresses::outfitFind, findOutfit);
+    test::put(addresses::outfitLoad, loadOutfit);
+    test::put(addresses::outfitRelease, releaseOutfit);
+    test::put(addresses::personCreate, createPerson);
+    test::put(addresses::personAdd, addPerson);
+    test::put(addresses::vehicleCreate, createVehicle);
+
+    test::put(natives::entityPosition, tellPosition);
+    test::put(natives::pedVehicle, tellVehicle);
+    test::put(menu::natives::pedSeat, tellSeat);
+    test::put(menu::natives::pedInCombat, tellCombat);
+    test::put(menu::natives::pedDamage, damage);
+    test::put(natives::pedIntoVehicle, enter);
+    test::put(
+        natives::entityHealth, +[](NativeContext *context) {
+            const int32_t slot = slotOf(context->args);
+            context->result[0].i = slot >= 0 ? things[slot].health : 200;
+        });
+    test::put(natives::entitySetHealth, about<+[](Thing &thing, NativeContext *context) {
+                  thing.health = static_cast<int32_t>(context->args[2].i);
+              }>);
+    test::put(natives::entityVelocity, about<+[](Thing &thing, NativeContext *context) {
+                  std::memcpy(context->result, &thing.velocity, sizeof thing.velocity);
+              }>);
+    test::put(natives::entitySetVelocity, about<+[](Thing &thing, NativeContext *context) {
+                  std::memcpy(&thing.velocity, context->args + 2, sizeof thing.velocity);
+              }>);
+    test::put(natives::entityMove, about<+[](Thing &thing, NativeContext *context) {
+                  Vec3 position;
+                  std::memcpy(&position, context->args + 2, sizeof position);
+                  moveTo(static_cast<int32_t>(&thing - things), position);
+              }>);
+    test::put(menu::natives::pedCowering, about<+[](Thing &thing, NativeContext *context) {
+                  context->result[0].u = thing.isCowering ? 1 : 0;
+              }>);
+    test::put(menu::natives::pedCower, about<+[](Thing &thing, NativeContext * /*context*/) {
+                  thing.isCowering = true;
+                  cowerCalls++;
+              }>);
+    RequestModel::use();
+    ModelLoaded::use();
+    OutfitLoaded::use();
+    MaxHealth::use();
+    Traffic::use();
+    People::use();
+    FillTraffic::use();
+    FillPeople::use();
+    OnlyHurtByPlayer::use();
+    GoTo::use();
+    Attack::use();
+    Flee::use();
+    Cutscene::use();
+    ModelLoaded::result = 1;
+    OutfitLoaded::result = 1;
+    MaxHealth::result = 200;
+}
+
+void startCity() {
+    test::start();
+    startCityAgain();
+}
+
+List<const Person> players(int32_t own) {
+    static Person all[mostPlayers];
+    for (Person &each : all) {
+        each = {};
+    }
+    all[own] = Person(fake::player);
+    return all;
+}
+
+Shepherd shepherd;
+Crowd crowd;
+Garage garage;
+Passenger passenger;
+
+/* All that the host tells within some frames. */
+struct Told {
+    std::map<uint16_t, StreetLook> looks;
+    std::map<uint16_t, StreetMove> moves;
+    Street last = {};
+};
+
+Told hostFrames(int32_t count) {
+    Told told;
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        const Vehicle theirs[] = {{}, garage.vehicle(firstOwnVehicle + 1)};
+        shepherd.update(players(0), theirs);
+        shepherd.write(told.last);
+        CHECK(told.last.makesSense());
+        for (int32_t j = 0; j < told.last.lookCount; j++) {
+            told.looks[told.last.looks[j].id] = told.last.looks[j];
+        }
+        for (int32_t j = 0; j < told.last.moveCount; j++) {
+            told.moves[told.last.moves[j].id] = told.last.moves[j];
+        }
+    }
+    return told;
+}
+
+Street streetWith(List<const StreetLook> looks, List<const StreetMove> moves, const Vec3 &origin = fake::playerPosition) {
+    Street street = {};
+    street.origin[0] = origin.x;
+    street.origin[1] = origin.y;
+    street.origin[2] = origin.z;
+    for (const StreetLook &look : looks) {
+        street.looks[street.lookCount++] = look;
+    }
+    for (const StreetMove &move : moves) {
+        street.moves[street.moveCount++] = move;
+    }
+    return street;
+}
+
+StreetLook lookOf(uint16_t id, StreetLook::Kind kind) {
+    return {.id = id,
+            .kind = kind,
+            .unused1 = 0,
+            .variant = 0,
+            .weapon = 0,
+            .unused2 = 0,
+            .model = kind == StreetLook::Vehicle ? carModel : walkerModel};
+}
+
+StreetMove moveOf(uint16_t id, float x, float y = 0.0F) {
+    return {.id = id,
+            .flags = 0,
+            .opponent = PeerState::nobody,
+            .place = {packLength(x), packLength(y), 0},
+            .way = {},
+            .turn = 0,
+            .vehicle = 0,
+            .seat = 0,
+            .unused = 0};
+}
+
+void guestFrames(const Street *street, int32_t count) {
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        crowd.update(street, players(1));
+    }
+}
+
+int32_t countOf(EntityKind kind, uint32_t origin) {
+    int32_t count = 0;
+    for (int32_t slot = 0; slot < mostThings; slot++) {
+        uint32_t made = 0;
+        std::memcpy(&made, objects[slot] + originField, sizeof made);
+        const bool isVehicle = slot >= mostPeopleHere;
+        count += flags[slot] != 0 && isVehicle == (kind == EntityKind::Vehicle) && made == (origin | outInWorld) ? 1 : 0;
+    }
+    return count;
+}
+
+/* The one that this menu made. */
+Vehicle findOnly(EntityKind kind) {
+    for (int32_t slot = kind == EntityKind::Vehicle ? mostPeopleHere : 0; slot < mostThings; slot++) {
+        uint32_t made = 0;
+        std::memcpy(&made, objects[slot] + originField, sizeof made);
+        if (flags[slot] != 0 && made == (ofMenu | outInWorld)) {
+            return Vehicle(handleOf(slot));
+        }
+    }
+    return {};
+}
+
+GuestMessage guestSays() {
+    GuestMessage message = {};
+    crowd.write(message);
+    return message;
+}
+
+bool isAbout(const Vec3 &a, const Vec3 &b, float slack = 0.02F) {
+    return a.distance(b) < slack;
+}
+
+void startHost() {
+    startCity();
+    shepherd.forget();
+    garage.forget();
+}
+
+void startGuest() {
+    startCity();
+    crowd.forget();
+    garage.forget();
+}
+
+/* A car on the streets of the host, with a driver, and somebody on foot. */
+constexpr uint16_t car = 7;
+constexpr uint16_t driver = 8;
+constexpr uint16_t walker = 9;
+
+Street usualStreet() {
+    const StreetLook looks[] = {lookOf(car, StreetLook::Vehicle), lookOf(driver, StreetLook::Person),
+                                lookOf(walker, StreetLook::Person)};
+    StreetMove moves[] = {moveOf(car, 20.0F), moveOf(driver, 20.0F), moveOf(walker, 5.0F)};
+    moves[1].vehicle = car;
+    moves[1].seat = seats::driver;
+    return streetWith(looks, moves);
+}
+
+int32_t onFoot() {
+    for (int32_t slot = 0; slot < mostPeopleHere; slot++) {
+        if (flags[slot] != 0 && things[slot].riding < 0) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+TEST(aTurnSurvivesTheWay) {
+    const Turn turns[] = {
+        {.forward = {.y = 1.0F}, .right = {.x = 1.0F}},
+        {.forward = {.x = 1.0F}, .right = {.y = -1.0F}},
+        {.forward = {.x = -0.6F, .y = -0.8F}, .right = {.x = -0.8F, .y = 0.6F}},
+        {.forward = {.y = 0.8F, .z = 0.6F}, .right = {.x = 1.0F}},            /* up a hill */
+        {.forward = {.y = 1.0F}, .right = {.x = 0.8F, .z = -0.6F}},           /* on its side */
+        {.forward = {.y = 1.0F}, .right = {.x = -1.0F}},                      /* on its roof */
+        {.forward = {.x = 0.48F, .y = 0.64F, .z = -0.6F}, .right = {.x = 0.8F, .y = -0.6F}},
+    };
+    for (const Turn &turn : turns) {
+        const Turn there = unpackTurn(packTurn(turn));
+        CHECK(isAbout(there.forward, turn.forward));
+        CHECK(isAbout(there.right, turn.right));
+    }
+    CHECK_EQUAL(packLength(1.25F), 125);
+    CHECK_EQUAL(packLength(1000.0F), 32700);
+    CHECK_EQUAL(packLength(-1000.0F), -32700);
+    CHECK_EQUAL(packLength(__builtin_nanf("")), -32700);
+}
+
+TEST(nonsenseAboutTheStreetsIsLeftOut) {
+    Street street = usualStreet();
+    CHECK(street.makesSense());
+    street.moveCount = Street::mostMoves + 1;
+    CHECK(!street.makesSense());
+    street = usualStreet();
+    street.lookCount = 200;
+    CHECK(!street.makesSense());
+    street = usualStreet();
+    street.origin[1] = __builtin_nanf("");
+    CHECK(!street.makesSense());
+}
+
+TEST(theHostTellsWhoIsThere) {
+    startHost();
+    const int32_t person = putPerson(10.0F, 5.0F);
+    const int32_t moving = putCar(30.0F);
+    const int32_t parked = putCar(12.0F);
+    const int32_t atWheel = putPerson(30.0F);
+    putPerson(500.0F); /* too far away */
+    sit(atWheel, moving, seats::driver);
+    things[moving].velocity = {.y = 12.5F};
+    things[person].isCowering = true;
+    static_cast<void>(parked);
+    const Told told = hostFrames(60);
+    CHECK_EQUAL(told.moves.size(), 3U);
+    CHECK_EQUAL(told.looks.size(), 3U);
+    CHECK_EQUAL(told.last.total, 3);
+    uint16_t carId = 0;
+    for (const auto &[id, look] : told.looks) {
+        if (look.kind == StreetLook::Vehicle) {
+            carId = id;
+            CHECK_EQUAL(look.model, carModel);
+            CHECK_EQUAL(told.moves.at(id).way[1], 1250);
+            CHECK_EQUAL(told.moves.at(id).place[0], 3000);
+        }
+    }
+    CHECK(carId != 0);
+    int32_t riding = 0;
+    for (const auto &[id, look] : told.looks) {
+        const StreetMove &move = told.moves.at(id);
+        if (look.kind == StreetLook::Person && move.vehicle != 0) {
+            riding++;
+            CHECK_EQUAL(move.vehicle, carId);
+            CHECK_EQUAL(move.seat, seats::driver);
+        } else if (look.kind == StreetLook::Person) {
+            CHECK_EQUAL(look.model, walkerModel);
+            CHECK(move.is(StreetMove::Cowering));
+            CHECK_EQUAL(move.place[1], 500);
+        }
+    }
+    CHECK_EQUAL(riding, 1);
+    CHECK(shepherd.vehicle(carId) == Entity(handleOf(moving)));
+}
+
+TEST(theOnesOfTheHostKeepTheirNumbers) {
+    startHost();
+    const int32_t person = putPerson(10.0F);
+    const Told before = hostFrames(60);
+    moveTo(person, fake::playerPosition + Vec3{.x = 14.0F});
+    putPerson(5.0F);
+    const Told after = hostFrames(60);
+    CHECK_EQUAL(after.moves.size(), 2U);
+    CHECK(after.moves.contains(before.moves.begin()->first));
+    things[person].health = 0;
+    CHECK(hostFrames(20).moves.at(before.moves.begin()->first).is(StreetMove::Dead));
+    flags[person] = 0;
+    hostFrames(60);
+    CHECK(!hostFrames(60).moves.contains(before.moves.begin()->first));
+}
+
+TEST(aCrowdedStreetFitsInTurns) {
+    startHost();
+    for (int32_t i = 0; i < 70; i++) {
+        putPerson(5.0F + static_cast<float>(i));
+    }
+    const int32_t hired = putPerson(88.0F, 0.0F, ofMenu); /* of a mission: before all the others */
+    for (int32_t i = 0; i < 30; i++) {
+        sit(putPerson(20.0F + static_cast<float>(i), 40.0F), putCar(20.0F + static_cast<float>(i), 40.0F), seats::driver);
+        if (countOf(EntityKind::Person, ofStreet) + 1 >= mostPeopleHere) {
+            break;
+        }
+    }
+    const Told told = hostFrames(120);
+    CHECK(told.moves.size() >= static_cast<size_t>(Shepherd::mostPeople));
+    CHECK(told.moves.size() <= static_cast<size_t>(Shepherd::mostPeople + Shepherd::mostVehicles));
+    CHECK_EQUAL(told.looks.size(), told.moves.size());
+    bool isHiredThere = false;
+    for (const auto &[id, move] : told.moves) {
+        isHiredThere = isHiredThere || move.place[0] == 8800;
+    }
+    CHECK(isHiredThere);
+    static_cast<void>(hired);
+}
+
+TEST(noVehicleDrivesWithoutItsDriver) {
+    startHost();
+    for (int32_t i = 0; i < 70; i++) {
+        putPerson(5.0F + static_cast<float>(i) / 2.0F);
+    }
+    for (int32_t i = 0; i < 9; i++) {
+        const float far = 100.0F + static_cast<float>(i);
+        sit(putPerson(far), putCar(far), seats::driver);
+    }
+    const Told told = hostFrames(120);
+    int32_t vehicles = 0;
+    int32_t drivers = 0;
+    for (const auto &[id, look] : told.looks) {
+        vehicles += look.kind == StreetLook::Vehicle ? 1 : 0;
+        drivers += told.moves.at(id).vehicle != 0 && told.moves.at(id).seat == seats::driver ? 1 : 0;
+    }
+    CHECK_EQUAL(vehicles, 9);
+    CHECK_EQUAL(drivers, 9);
+}
+
+TEST(theHostTellsWhomTheyFight) {
+    startHost();
+    things[putPerson(10.0F)].foe = 0;
+    const Told told = hostFrames(60);
+    CHECK_EQUAL(told.moves.size(), 1U);
+    CHECK(told.moves.begin()->second.is(StreetMove::Fighting));
+    CHECK_EQUAL(told.moves.begin()->second.opponent, 0);
+}
+
+TEST(theHostTellsWhichVehicleTheyDrive) {
+    startHost();
+    playerRides = putCar(0.0F);
+    const Told told = hostFrames(60);
+    CHECK_EQUAL(told.moves.size(), 1U); /* although nobody else is in it */
+    CHECK_EQUAL(told.last.ride.vehicle, told.moves.begin()->first);
+    CHECK_EQUAL(told.last.ride.seat, seats::driver);
+}
+
+TEST(whatAGuestDoesHurtsThemOnTheHost) {
+    startHost();
+    const int32_t person = putPerson(10.0F);
+    const Told told = hostFrames(60);
+    const uint16_t id = told.moves.begin()->first;
+    const Person guest(handleOf(putPerson(8.0F, 0.0F, ofMenu)));
+    StreetHarm harm[] = {{.id = id, .harm = 100}, {.id = 999, .harm = 500}, {}};
+    shepherd.takeHarm(1, harm, guest);
+    CHECK_EQUAL(damaged[handleOf(person).lo], 20);
+    shepherd.takeHarm(1, harm, guest); /* the same message again */
+    CHECK_EQUAL(damaged[handleOf(person).lo], 20);
+    shepherd.takeHarm(2, harm, guest); /* another guest */
+    CHECK_EQUAL(damaged[handleOf(person).lo], 40);
+    harm[0].harm = 1100;
+    shepherd.takeHarm(1, harm, guest);
+    CHECK_EQUAL(damaged[handleOf(person).lo], 240);
+    CHECK_EQUAL(damaged.size(), 1U);
+    harm[0].harm = 60000; /* that cannot be */
+    shepherd.takeHarm(1, harm, guest);
+    CHECK_EQUAL(damaged[handleOf(person).lo], 240);
+}
+
+TEST(whoeverAGuestHurtsRunsAway) {
+    startHost();
+    const int32_t victim = putPerson(10.0F);
+    putPerson(15.0F);                    /* sees it */
+    putPerson(40.0F);                    /* is too far away to run */
+    putPerson(12.0F, 0.0F, 6U << 18U);   /* of the story */
+    const Told told = hostFrames(120);
+    uint16_t id = 0;
+    for (const auto &[each, move] : told.moves) {
+        id = move.place[0] == 1000 ? each : id;
+    }
+    const Person guest(handleOf(putPerson(8.0F, 0.0F, ofMenu)));
+    StreetHarm harm[] = {{.id = id, .harm = 100}};
+    shepherd.takeHarm(1, harm, guest);
+    CHECK_EQUAL(Flee::count, 2);
+    CHECK(Flee::argument<Handle>(2) == guest.handle());
+    harm[0].harm = 200;
+    hostFrames(10);
+    shepherd.takeHarm(1, harm, guest);
+    CHECK_EQUAL(Flee::count, 2); /* they are on their way */
+    CHECK_EQUAL(shepherd.takeCrimes(), 0);
+    things[victim].health = 0;
+    hostFrames(60);
+    CHECK_EQUAL(shepherd.takeCrimes(), 1);
+    hostFrames(60);
+    CHECK_EQUAL(shepherd.takeCrimes(), 0);
+}
+
+TEST(aGuestDrivesAwayWithAVehicle) {
+    startHost();
+    const int32_t stolen = putCar(10.0F);
+    const int32_t victim = putPerson(10.0F);
+    sit(victim, stolen, seats::driver);
+    const Told told = hostFrames(60);
+    uint16_t id = 0;
+    for (const auto &[each, look] : told.looks) {
+        id = look.kind == StreetLook::Vehicle ? each : id;
+    }
+    shepherd.giveAway(id);
+    CHECK_EQUAL(removed, 0); /* it stays, for the guest */
+    CHECK(flags[stolen] != 0);
+    CHECK(!shepherd.vehicle(id));
+    CHECK(flags[victim] != 0);
+    CHECK(!isAbout(things[victim].position, fake::playerPosition + Vec3{.x = 10.0F}, 1.0F));
+    shepherd.giveAway(id);
+    shepherd.giveAway(0);
+    CHECK_EQUAL(removed, 0);
+}
+
+TEST(theGuestHasTheStreetsOfTheHost) {
+    startGuest();
+    const int32_t parked = putCar(6.0F);
+    const int32_t ownCar = putCar(40.0F);
+    sit(putPerson(40.0F), ownCar, seats::driver);
+    for (int32_t i = 0; i < 20; i++) {
+        putPerson(20.0F + static_cast<float>(i), 9.0F);
+    }
+    const int32_t ofStory = putPerson(4.0F, 4.0F, 6U << 18U);
+    guestFrames(nullptr, 30); /* nothing happens until the host has said something */
+    CHECK_EQUAL(removed, 0);
+    CHECK_EQUAL(Traffic::count, 0);
+    CHECK(!crowd.isShown());
+
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    CHECK(crowd.isShown());
+    CHECK(Traffic::count >= 59);
+    CHECK_EQUAL(Traffic::args[0].f, 0.0F);
+    CHECK_EQUAL(People::args[0].f, 0.0F);
+    CHECK(flags[parked] != 0);
+    CHECK(flags[ofStory] != 0);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofStreet), 1);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
+    CHECK(crowd.vehicle(car).object() != 0);
+    CHECK(OnlyHurtByPlayer::count >= 2);
+
+    crowd.leave(); /* and back */
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    CHECK_EQUAL(FillTraffic::count, 1);
+    CHECK_EQUAL(FillPeople::count, 1);
+    CHECK(!crowd.isShown());
+}
+
+TEST(theDriverSitsInTheirCar) {
+    startGuest();
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    int32_t riding = 0;
+    for (int32_t slot = 0; slot < mostPeopleHere; slot++) {
+        if (flags[slot] != 0 && things[slot].riding >= 0) {
+            riding++;
+            CHECK_EQUAL(things[slot].seat, seats::driver);
+            CHECK(crowd.vehicle(car) == Entity(handleOf(things[slot].riding)));
+        }
+    }
+    CHECK_EQUAL(riding, 1);
+}
+
+TEST(theCarMovesLikeOnTheHost) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    const int32_t slot = slotOf(&crowd.vehicle(car).handle());
+    street.moves[0].way[1] = 1000;
+    guestFrames(&street, 1);
+    CHECK(things[slot].velocity.y > 9.0F);
+    street.moves[0].place[0] = packLength(60.0F); /* it is far away at once */
+    guestFrames(&street, 1);
+    CHECK(isAbout(things[slot].position, fake::playerPosition + Vec3{.x = 60.0F}, 0.5F));
+}
+
+TEST(theGuestRidesAlong) {
+    startGuest();
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    CHECK_EQUAL(crowd.idOf(Player::current().vehicle()), 0);
+    playerRides = slotOf(&crowd.vehicle(car).handle());
+    playerSeat = seats::passenger;
+    guestFrames(&street, 5);
+    CHECK_EQUAL(crowd.idOf(Player::current().vehicle()), car);
+    CHECK_EQUAL(guestSays().taken, 0);
+}
+
+TEST(theGuestTakesACar) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    const int32_t slot = slotOf(&crowd.vehicle(car).handle());
+    playerRides = slot;
+    playerSeat = seats::driver;
+    street.ride = {.vehicle = car, .seat = seats::driver, .unused = 0}; /* the host drives it */
+    guestFrames(&street, 5);
+    CHECK_EQUAL(guestSays().taken, 0);
+    street.ride = {};
+    guestFrames(&street, 5);
+    CHECK_EQUAL(guestSays().taken, car);
+    CHECK(!crowd.vehicle(car));
+    guestFrames(&street, 200); /* nobody makes it a second time */
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    street.moveCount = 0;
+    guestFrames(&street, 200); /* the host does not have it any more */
+    CHECK_EQUAL(guestSays().taken, 0);
+    CHECK(flags[slot] != 0); /* but the player does */
+}
+
+TEST(whoeverTheHostForgetsIsGone) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    street.moveCount = 2;
+    guestFrames(&street, 40);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}
+
+TEST(theGuestHurtsSomebody) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    const int32_t slot = onFoot();
+    CHECK_EQUAL(guestSays().harm[0].id, 0);
+    things[slot].health -= 50;
+    guestFrames(&street, 1);
+    CHECK_EQUAL(guestSays().harm[0].id, walker);
+    CHECK_EQUAL(guestSays().harm[0].harm, 250);
+    things[slot].health = 0;
+    guestFrames(&street, 1);
+    CHECK_EQUAL(guestSays().harm[0].harm, 1250);
+
+    street.moves[2].flags = StreetMove::Dead;
+    guestFrames(&street, 200);
+    CHECK_EQUAL(things[slot].health, 0);
+    CHECK_EQUAL(guestSays().harm[0].harm, 1250);
+}
+
+TEST(theyDieAndHideAsOnTheHost) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    const int32_t slot = onFoot();
+    street.moves[2].flags = StreetMove::Cowering;
+    guestFrames(&street, 30);
+    CHECK_EQUAL(cowerCalls, 1);
+    street.moves[2].flags = StreetMove::Dead;
+    guestFrames(&street, 2);
+    CHECK_EQUAL(things[slot].health, 0);
+    CHECK_EQUAL(guestSays().harm[0].id, 0); /* it was not the guest */
+}
+
+TEST(theyFightThePlayerWhomTheyFightThere) {
+    startGuest();
+    Street street = usualStreet();
+    street.moves[2] = moveOf(walker, 1.0F);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(Attack::count, 0);
+    street.moves[2].flags = StreetMove::Fighting;
+    street.moves[2].opponent = 1;
+    guestFrames(&street, 2);
+    CHECK_EQUAL(Attack::count, 1);
+    CHECK(Attack::argument<Handle>(2) == fake::player);
+    street.moves[2].opponent = 77; /* no such player */
+    guestFrames(&street, 2);
+    CHECK_EQUAL(Attack::count, 1);
+}
+
+TEST(theyWalkWithoutAskingForAWayAllTheTime) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    street.moves[2].way[1] = 140;
+    GoTo::use();
+    guestFrames(&street, 120);
+    CHECK(GoTo::count >= 1);
+    CHECK(GoTo::count <= 4);
+}
+
+TEST(farFromTheHostTheStreetsAreTheOwnOnes) {
+    startGuest();
+    Street street = usualStreet();
+    street.origin[0] += 140.0F;
+    guestFrames(&street, 30);
+    CHECK(!crowd.isShown());
+    street.origin[0] = fake::playerPosition.x + 100.0F;
+    guestFrames(&street, 30);
+    CHECK(crowd.isShown());
+    street.origin[0] = fake::playerPosition.x + 150.0F;
+    guestFrames(&street, 30);
+    CHECK(crowd.isShown()); /* not to and fro at the edge */
+    street.origin[0] = fake::playerPosition.x + 200.0F;
+    guestFrames(&street, 30);
+    CHECK(!crowd.isShown());
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    CHECK_EQUAL(FillPeople::count, 1);
+}
+
+TEST(theStreetsComeBackWhenTheHostIsSilentOrInAScene) {
+    startGuest();
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    guestFrames(nullptr, 240);
+    CHECK(!crowd.isShown());
+    guestFrames(&street, 60);
+    CHECK(crowd.isShown());
+    Cutscene::result = 1;
+    guestFrames(&street, 2);
+    CHECK(!crowd.isShown());
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+}
+
+TEST(aModelThatDoesNotLoadDoesNotHoldUpTheOthers) {
+    startGuest();
+    ModelLoaded::result = 0;
+    const Street street = usualStreet();
+    guestFrames(&street, 320);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    const int32_t requests = RequestModel::count;
+    guestFrames(&street, 700);
+    CHECK(RequestModel::count <= requests + 2); /* they are not asked for again and again */
+}
+
+/* --- Together in one vehicle ------------------------------------------------------------------- */
+
+namespace {
+
+using IntoVehicle = test::Recorded<natives::pedIntoVehicle>;
+using GetIn = test::Recorded<menu::natives::pedEnterVehicle>;
+
+LinkBox &box() {
+    return host()->shared->link;
+}
+
+/* All four are there. */
+void connect(int32_t own) {
+    openLink({.role = own == 0 ? LinkRole::Host : LinkRole::Guest, .address = "", .code = ""});
+    box().answered = box().wishNumber;
+    box().status = static_cast<uint32_t>(LinkStatus::Connected);
+    box().own = static_cast<uint32_t>(own);
+    box().players = 0xf;
+    GetIn::use();
+}
+
+/* They keep on talking. */
+void hearFrom(int32_t player) {
+    LinkParcel &in = box().in[player];
+    in.number++;
+    in.size = 4;
+    in.seal = in.rightSeal();
+}
+
+OwnVehicle vehicleAt(float x, uint16_t number, bool isDriven = true) {
+    OwnVehicle vehicle = {};
+    vehicle.model = carModel;
+    vehicle.place[0] = packLength(x);
+    vehicle.turn = packTurn({.forward = {.y = 1.0F}, .right = {.x = 1.0F}});
+    vehicle.number = number;
+    vehicle.isDriven = isDriven ? 1 : 0;
+    return vehicle;
+}
+
+void garageFrames(int32_t player, const OwnVehicle &theirs, int32_t count, bool isGuest = false) {
+    for (int32_t i = 0; i < count; i++) {
+        hearFrom(player);
+        test::frame();
+        garage.hear(player, theirs, fake::playerPosition);
+        garage.update(isGuest, false);
+    }
+}
+
+void passengerFrames(const Vehicle &vehicle, int32_t count, uint32_t held = 0) {
+    for (int32_t i = 0; i < count; i++) {
+        test::frame(held);
+        const Passenger::Lift lifts[] = {{.vehicle = vehicle, .name = "Alex"}, {}};
+        passenger.update(lifts);
+    }
+}
+
+} // namespace
+
+TEST(theVehicleOfAGuestIsHere) {
+    startHost();
+    connect(0);
+    garageFrames(1, vehicleAt(20.0F, 1), 60);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    const Vehicle theirs = garage.vehicle(firstOwnVehicle + 1);
+    CHECK(theirs);
+    CHECK_EQUAL(garage.idOf(theirs), firstOwnVehicle + 1);
+    CHECK_EQUAL(hostFrames(60).moves.size(), 0U); /* they tell the others themselves */
+    garageFrames(1, vehicleAt(60.0F, 1), 2);
+    CHECK(isAbout(things[slotOf(&theirs.handle())].position, fake::playerPosition + Vec3{.x = 60.0F}, 0.5F));
+    garageFrames(1, vehicleAt(20.0F, 2), 60); /* another one */
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    CHECK_EQUAL(removed, 1);
+    garageFrames(1, {}, 2);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
+}
+
+TEST(aGuestTellsAboutTheirVehicle) {
+    startGuest();
+    connect(1);
+    const int32_t slot = putCar(3.0F);
+    OwnVehicle own;
+    garageFrames(2, {}, 3, true);
+    garage.write(own);
+    CHECK_EQUAL(own.model, 0U);
+    playerRides = slot;
+    playerSeat = seats::passenger; /* it is not theirs */
+    garageFrames(2, {}, 3, true);
+    CHECK_EQUAL(garage.idOf(Vehicle(handleOf(slot))), 0);
+    playerSeat = seats::driver;
+    garageFrames(2, {}, 3, true);
+    garage.write(own);
+    CHECK_EQUAL(own.model, carModel);
+    CHECK_EQUAL(own.place[0], 300);
+    CHECK_EQUAL(garage.idOf(Vehicle(handleOf(slot))), firstOwnVehicle + 1);
+    playerRides = -1; /* it waits for them */
+    garageFrames(2, {}, 3, true);
+    garage.write(own);
+    CHECK_EQUAL(own.model, carModel);
+    moveTo(slot, fake::playerPosition + Vec3{.x = 400.0F});
+    garageFrames(2, {}, 3, true);
+    garage.write(own);
+    CHECK_EQUAL(own.model, 0U);
+}
+
+TEST(aGuestTakesTheWheelAndTheHostStaysInside) {
+    startHost();
+    connect(0);
+    const int32_t slot = putCar(3.0F);
+    playerRides = slot;
+    playerSeat = seats::driver;
+    hostFrames(60);
+    const Vehicle vehicle(handleOf(slot));
+    CHECK(shepherd.idOf(vehicle) != 0);
+    garage.hear(1, vehicleAt(3.0F, 4), fake::playerPosition);
+    CHECK(!garage.adopt(1, vehicle)); /* the host is at the wheel */
+    playerSeat = seats::passenger;
+    garage.hear(1, vehicleAt(90.0F, 4), fake::playerPosition);
+    CHECK(!garage.adopt(1, vehicle)); /* that is another one */
+    garage.hear(1, vehicleAt(3.0F, 4), fake::playerPosition);
+    CHECK(garage.adopt(1, vehicle));
+    shepherd.giveAway(shepherd.idOf(vehicle));
+    garageFrames(1, vehicleAt(3.0F, 4), 60);
+    CHECK_EQUAL(removed, 0);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0); /* no second one */
+    CHECK(garage.vehicle(firstOwnVehicle + 1) == vehicle);
+    CHECK_EQUAL(shepherd.idOf(vehicle), 0);
+    garage.leave(1); /* they are gone, and the host is not thrown out */
+    CHECK_EQUAL(removed, 0);
+}
+
+TEST(theHostTakesTheWheelOfAGuest) {
+    startGuest();
+    connect(1);
+    const int32_t slot = putCar(3.0F);
+    const Vehicle vehicle(handleOf(slot));
+    playerRides = slot;
+    playerSeat = seats::passenger;
+    Street street = streetWith({}, {});
+    guestFrames(&street, 10);
+    const StreetLook looks[] = {lookOf(car, StreetLook::Vehicle)};
+    const StreetMove moves[] = {moveOf(car, 3.0F)};
+    street = streetWith(looks, moves);
+    street.ride = {.vehicle = car, .seat = seats::driver, .unused = 0};
+    for (int32_t i = 0; i < 30; i++) {
+        test::frame();
+        if (crowd.idOf(vehicle) == 0) {
+            crowd.offer(vehicle);
+        }
+        crowd.update(&street, players(1));
+    }
+    CHECK_EQUAL(crowd.idOf(vehicle), car);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
+    crowd.leave();
+    CHECK(flags[slot] != 0); /* the player is still in it */
+}
+
+TEST(thePlayerDrivesAwayWithTheVehicleOfAFriend) {
+    startHost();
+    connect(0);
+    garageFrames(1, vehicleAt(5.0F, 1), 60);
+    const Vehicle theirs = garage.vehicle(firstOwnVehicle + 1);
+    playerRides = slotOf(&theirs.handle());
+    playerSeat = seats::driver;
+    garageFrames(1, vehicleAt(5.0F, 1), 3); /* they still say that they drive */
+    CHECK_EQUAL(garage.taken(), 0);
+    garageFrames(1, vehicleAt(5.0F, 1, false), 60);
+    CHECK_EQUAL(garage.taken(), firstOwnVehicle + 1);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    CHECK_EQUAL(removed, 0);
+    garageFrames(1, {}, 3); /* they have understood */
+    CHECK_EQUAL(garage.taken(), 0);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}
+
+TEST(theDriverStaysWhenThePlayerGetsIn) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    const int32_t slot = putCar(3.0F);
+    sit(putPerson(3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const Vehicle vehicle(handleOf(slot));
+    passengerFrames({}, 3, buttons::triangle); /* nobody is there: it is the game's */
+    CHECK_EQUAL(test::frame(buttons::triangle) & buttons::triangle, 0U);
+    CHECK_EQUAL(GetIn::count, 0);
+    passengerFrames(vehicle, 3);
+    CHECK(test::game.message.find("Alex") != std::string::npos);
+    passengerFrames(vehicle, 3, buttons::triangle);
+    CHECK_EQUAL(GetIn::count, 1);
+    CHECK(GetIn::argument<Handle>(2) == vehicle.handle());
+    CHECK_EQUAL(GetIn::args[5].i, seats::passenger);
+}
+
+TEST(aPassengerDoesNotTakeTheWheelFromAFriend) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    const int32_t slot = putCar(3.0F);
+    sit(putPerson(3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const Vehicle vehicle(handleOf(slot));
+    playerRides = slot;
+    playerSeat = seats::passenger;
+    IntoVehicle::use();
+    passengerFrames(vehicle, 120);
+    CHECK_EQUAL(IntoVehicle::count, 0);
+    playerSeat = seats::driver;
+    passengerFrames({}, 120); /* no friend drives it */
+    CHECK_EQUAL(IntoVehicle::count, 0);
+    passengerFrames(vehicle, 40);
+    CHECK_EQUAL(IntoVehicle::count, 1);
+    CHECK_EQUAL(IntoVehicle::args[4].i, seats::passenger);
+}
+
+TEST(nobodyGetsIntoAFullVehicleOrOneFarAway) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    const int32_t slot = putCar(3.0F);
+    for (int32_t seat = seats::driver; seat < 3; seat++) {
+        sit(putPerson(3.0F, 0.0F, ofMenu), slot, seat);
+    }
+    passengerFrames(Vehicle(handleOf(slot)), 3);
+    passengerFrames(Vehicle(handleOf(slot)), 3, buttons::triangle);
+    CHECK_EQUAL(GetIn::count, 0);
+    passengerFrames(Vehicle(handleOf(putCar(30.0F))), 3);
+    passengerFrames(Vehicle(handleOf(putCar(30.0F))), 3, buttons::triangle);
+    CHECK_EQUAL(GetIn::count, 0);
+}
+
+/* --- All of it, as in the game ---------------------------------------------------------------- */
+
+namespace {
+
+TimeOfDay clockHere = {.hour = 12, .minute = 0};
+
+template <typename T> void deliver(const T &message, int32_t player) {
+    LinkParcel &in = box().in[player];
+    in.number++;
+    in.size = sizeof message;
+    std::memcpy(in.bytes, &message, sizeof message);
+    in.seal = in.rightSeal();
+}
+
+PeerState alexAt(float x, uint32_t flags) {
+    PeerState state = {};
+    state.position[0] = fake::playerPosition.x + x;
+    state.position[1] = fake::playerPosition.y;
+    state.position[2] = fake::playerPosition.z;
+    state.forward[1] = 1.0F;
+    state.model = lucia;
+    state.flags = PeerState::Alive | flags;
+    state.opponent = PeerState::nobody;
+    state.minutes = 12 * 60;
+    std::strcpy(state.name, "Alex");
+    return state;
+}
+
+/* Through the menu, with friends who are connected. */
+void playOnline(const char *how, int32_t own) {
+    test::start("link_host_address=192.168.1.20\nlink_host_code=ABCD-2345");
+    startCityAgain();
+    test::putRest(needs<Friend::needs, menu::natives::pedInMelee, menu::natives::pedMeleeTarget,
+                        menu::natives::entityHurtByGroup, natives::timeSet>);
+    test::put(addresses::clock, &clockHere);
+    GetIn::use();
+    test::openMenu();
+    CHECK(test::choose("Co-op Menu"));
+    CHECK(test::choose("Online"));
+    CHECK(test::choose(how));
+    box().answered = box().wishNumber;
+    box().status = static_cast<uint32_t>(LinkStatus::Connected);
+    box().own = static_cast<uint32_t>(own);
+    box().players = 0b11;
+    test::press(test::openCombo); /* the menu goes */
+}
+
+template <typename T> T said() {
+    T message;
+    CHECK(box().out.isWhole());
+    CHECK_EQUAL(box().out.size, sizeof message);
+    std::memcpy(&message, box().out.bytes, sizeof message);
+    return message;
+}
+
+int32_t whoSitsIn(const Vehicle &vehicle, int32_t seat) {
+    for (int32_t slot = 0; slot < mostPeopleHere; slot++) {
+        if (flags[slot] != 0 && things[slot].riding == slotOf(&vehicle.handle()) && things[slot].seat == seat) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+TEST(theHostRidesWithAGuest) {
+    playOnline("Be the host", 0);
+    GuestMessage message = {};
+    message.player = alexAt(3.0F, PeerState::Riding);
+    message.vehicle = vehicleAt(0.0F, 1); /* from them on */
+    constexpr uint16_t theirId = firstOwnVehicle + 1;
+    message.ride = {.vehicle = theirId, .seat = seats::driver, .unused = 0};
+    const auto framesOf = [&](int32_t count, uint32_t held = 0) {
+        uint32_t hidden = 0;
+        for (int32_t i = 0; i < count; i++) {
+            deliver(message, 1);
+            hidden = test::frame(held);
+        }
+        return hidden;
+    };
+    framesOf(200);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    const Vehicle theirs = findOnly(EntityKind::Vehicle);
+    const int32_t driving = whoSitsIn(theirs, seats::driver);
+    CHECK(driving >= 0);
+    CHECK_EQUAL(said<HostMessage>().street.ride.vehicle, 0);
+
+    CHECK_EQUAL(framesOf(3, buttons::triangle) & buttons::triangle, buttons::triangle); /* not for the game */
+    CHECK_EQUAL(GetIn::count, 1);
+    CHECK(GetIn::argument<Handle>(2) == theirs.handle());
+    CHECK_EQUAL(GetIn::args[5].i, seats::passenger);
+    playerRides = slotOf(&theirs.handle());
+    playerSeat = seats::passenger;
+    framesOf(60);
+    CHECK_EQUAL(whoSitsIn(theirs, seats::driver), driving);
+    CHECK_EQUAL(said<HostMessage>().street.ride.vehicle, theirId);
+    CHECK_EQUAL(said<HostMessage>().street.ride.seat, seats::passenger);
+    CHECK_EQUAL(said<HostMessage>().street.taken, 0);
+    CHECK_EQUAL(framesOf(1, buttons::triangle) & buttons::triangle, 0U); /* and out again */
+}
+
+TEST(aGuestRidesWithTheHost) {
+    playOnline("Join the host", 1);
+    HostMessage message = {};
+    message.player = alexAt(3.0F, PeerState::Riding);
+    const StreetLook looks[] = {lookOf(car, StreetLook::Vehicle)};
+    const StreetMove moves[] = {moveOf(car, 3.0F)};
+    message.street = streetWith(looks, moves);
+    message.street.ride = {.vehicle = car, .seat = seats::driver, .unused = 0};
+    const auto framesOf = [&](int32_t count, uint32_t held = 0) {
+        for (int32_t i = 0; i < count; i++) {
+            deliver(message, 0);
+            test::frame(held);
+        }
+    };
+    framesOf(200);
+    const Vehicle theirs = findOnly(EntityKind::Vehicle);
+    const int32_t driving = whoSitsIn(theirs, seats::driver);
+    CHECK(driving >= 0);
+    framesOf(3, buttons::triangle);
+    CHECK_EQUAL(GetIn::count, 1);
+    playerRides = slotOf(&theirs.handle());
+    playerSeat = seats::passenger;
+    framesOf(60);
+    CHECK_EQUAL(whoSitsIn(theirs, seats::driver), driving);
+    GuestMessage own = said<GuestMessage>();
+    CHECK_EQUAL(own.ride.vehicle, car);
+    CHECK_EQUAL(own.ride.seat, seats::passenger);
+    CHECK_EQUAL(own.vehicle.model, 0U); /* it is that of the host */
+
+    /* The host gets out, and the guest drives on. */
+    flags[driving] = 0;
+    std::memset(riders[slotOf(&theirs.handle()) - mostPeopleHere], 0xff, sizeof riders[0]);
+    message.player = alexAt(4.0F, 0);
+    message.street.ride = {};
+    playerSeat = seats::driver;
+    framesOf(20);
+    own = said<GuestMessage>();
+    CHECK_EQUAL(own.taken, car);
+    CHECK_EQUAL(own.vehicle.model, carModel);
+    CHECK_EQUAL(own.ride.vehicle, firstOwnVehicle + 1);
+    CHECK_EQUAL(own.ride.seat, seats::driver);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}

@@ -9,6 +9,9 @@ class Mirror {
     /* Call it in every frame. `age` is how old the state is, in seconds, and `opponent` whom they fight, if anybody. */
     void follow(const ol::Person &person, const PeerState &state, float age, const ol::Person &opponent);
 
+    /* For one of many: whoever walks slowly hears less often where to go, as finding a way takes time. */
+    void beOneOfMany() { isOneOfMany_ = true; }
+
     /* Lets them feel a hit for a moment, before they are told anything again. */
     void flinch();
 
@@ -25,6 +28,7 @@ class Mirror {
     void stand(const ol::Person &person, float heading);
     bool fight(const ol::Person &person, const ol::Person &opponent, float distance);
 
+    bool isOneOfMany_ = false;
     bool isWalking_ = false;
     bool isFighting_ = false;
     bool knowsJumps_ = false;

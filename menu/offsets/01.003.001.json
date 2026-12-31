@@ -15,9 +15,23 @@
     "ped_getting_up": { "uid": "0xd0ff113d58b1e2a", "address": "0x703abe0" },
     "entity_only_hurt_by_player": { "uid": "0xcf6a2bcfb8ca6797", "address": "0x6e92250" },
     "entity_hurt_by_group": { "uid": "0x79b61feaf10e504e", "address": "0x6e94eb0", "note": "whether people of a group can hurt it: bool, group; one group at a time" },
+    "ped_in_combat": { "uid": "0x9959d871b7a60e03", "address": "0x6e4bed0", "note": "whether they fight somebody" },
+    "ped_cowering": { "uid": "0xa8fe2eb4f79373f", "address": "0x6f560d0" },
+    "ped_flee": { "uid": "0x9202831602bae8a5", "address": "0x70372f0", "note": "runs from somebody: 0, 0" },
+    "ped_cower": { "uid": "0x716f71eac14e0161", "address": "0x7035480", "note": "milliseconds or -1, of whom or an empty handle, 0" },
+    "ped_seat": { "uid": "0xddd5ff1ab18934a8", "address": "0x6e0ee80", "note": "-1 for the driver" },
+    "ped_damage": { "uid": "0x29c0e72b968ea831", "address": "0x6f54830", "note": "points, bone or -1, by whom, bool, weapon or -1" },
+    "people_density": { "uid": "0x20e10293d13add21", "address": "0x6f82f60", "note": "for one frame, like the next three" },
+    "street_people_density": { "uid": "0x1df591da54f2aac0", "address": "0x6f87490" },
+    "scenario_density": { "uid": "0x5e3fc76785aa9ebc", "address": "0x6f87e40" },
+    "traffic_density": { "uid": "0x3d84ecc9f9c8b14", "address": "0x70dfc10" },
+    "people_fill": { "uid": "0xf06b837eb8a6338c", "address": "0x6f77510" },
+    "traffic_fill": { "uid": "0xcfd94ed0e00ff24b", "address": "0x70d7dd0" },
     "cutscene_playing": { "uid": "0x5729033625eda6f2", "address": "0x6e1aac0" },
     "screen_position": { "uid": "0x3374f13934af2850", "address": "0x6ea8ba0", "note": "of a place in the world, from 0 to 1; false when it is not on the screen" }
   },
-  "addresses": {},
+  "addresses": {
+    "person_parts": { "address": "0x413740", "note": "from the id of a person to its data, or 0" }
+  },
   "values": {}
 }
