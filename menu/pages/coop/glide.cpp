@@ -10,6 +10,25 @@ Vec3 cross(const Vec3 &a, const Vec3 &b) {
 
 } // namespace
 
+Vec3 Track::follow(const Vec3 &told, const Vec3 &way, bool isNews, float age) {
+    constexpr float longestGuess = 0.4F; /* seconds */
+    constexpr float part = 0.3F;         /* of what the guess is wrong by, for each message */
+    constexpr float tooWrong = 1.0F;     /* metres, or as far as it gets in the time below */
+    constexpr float mostLate = 0.1F;     /* seconds: messages do not come more unevenly than that */
+    constexpr float isStill = 0.1F;      /* metres per second */
+    if (age < longestGuess) {
+        place_ = place_ + (way * frameSeconds());
+    }
+    /* Whoever stands still says nothing new, and has to get to the right place all the same. */
+    if (isNews || way.length() < isStill) {
+        const Vec3 wrong = told - place_;
+        const float asLate = way.length() * mostLate;
+        const float most = asLate > tooWrong ? asLate : tooWrong;
+        place_ = wrong.length() > most ? told : place_ + (wrong * part);
+    }
+    return place_;
+}
+
 void glide(const Vehicle &vehicle, const Vec3 &place, const Vec3 &way, const Turn &turn) {
     constexpr float tooFar = 8.0F;     /* metres */
     constexpr float closesIn = 4.0F;   /* parts of the gap per second */

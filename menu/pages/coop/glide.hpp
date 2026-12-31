@@ -6,6 +6,18 @@
  * Call it in every frame. */
 void glide(const ol::Vehicle &vehicle, const ol::Vec3 &place, const ol::Vec3 &way, const Turn &turn);
 
+/* Where a vehicle on the other console is by now. The messages arrive unevenly, so each one only corrects the guess a
+ * bit. Taking each for the truth would make the vehicle speed up and slow down all the time. */
+class Track {
+  public:
+    /* Call it once in every frame. `isNews` is whether they have said another place or way since the last one, and `age`
+     * how many seconds ago that was. */
+    ol::Vec3 follow(const ol::Vec3 &told, const ol::Vec3 &way, bool isNews, float age);
+
+  private:
+    ol::Vec3 place_;
+};
+
 /* Takes the parked ones of this console out of the way of a vehicle that was just made here for another console, as each
  * console parks its own ones. Two in one place would throw each other around. */
 void clearSpotOf(const ol::Vehicle &vehicle);

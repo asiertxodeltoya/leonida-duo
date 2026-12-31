@@ -4,6 +4,34 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## Next, on the branch `steady-cars`
+
+**What:** the vehicles of friends and of the host do not speed up and slow down with each message any more.
+
+**Why:** two consoles played 0.8.1, and `tools/coop_friend.py` listened for two minutes from a computer while the host
+rode in the car of a guest. The messages come every 34 to 68 ms, so the place in them is now a bit ahead and now a bit
+behind of where the vehicle is shown.
+
+**How:** `Track` in `glide` goes on from its own guess, and each message corrects only 30 % of what it is wrong by. When
+that is more than a metre, or than the vehicle gets in 0.1 seconds, it takes the new place at once. `garage` also takes
+a repeated message for a repetition now, as `crowd` does since 0.8.1. No message changed.
+
+**Tests:** a new one in `test_streets.cpp`: the speed of a car at 20 m/s went up and down by 6.2 m/s before the change,
+and by 1.6 m/s with it. The recording was played again in a model at 30 frames per second, without the bumps and the
+physics of the game. The change of speed per frame that is not the car's own:
+
+| | before | with this | the farthest 1 % is off by |
+|---|---|---|---|
+| the car of the guest | 0.59 m/s | 0.21 m/s | 2.1 m before, 2.2 m now |
+| 80 vehicles of the host | 0.22 m/s | 0.08 m/s | 3.9 m before, 4.2 m now |
+
+**Console:** this change is not tried yet. 0.8.1 starts on one, finds all 146 natives, and two real consoles played it.
+
+**Open:** getting into vehicles together goes wrong, says a player: it is not always noticed that somebody sits in a car
+when another one gets in. The cause is not known and nothing was changed for it. In the recording, the host got into the
+car of the guest once, and that went well. The host also left it twice while it was moving, at about 31 and 21 m/s. It
+is not known whether they pressed the button.
+
 ## 0.8.1
 
 **What:** the traffic and people of the host move more smoothly for a guest.

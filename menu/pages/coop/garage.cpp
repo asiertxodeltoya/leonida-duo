@@ -36,8 +36,14 @@ uint16_t Garage::idOf(const Vehicle &vehicle) const {
 void Garage::hear(int32_t player, const OwnVehicle &theirs, const Vec3 &place) {
     Place &their = places_[player];
     their.told = theirs;
-    their.place = place + unpackVector(theirs.place);
-    their.way = unpackVector(theirs.way);
+    const Vec3 now = place + unpackVector(theirs.place);
+    const Vec3 way = unpackVector(theirs.way);
+    if ((now - their.place).lengthSquared() > 0.0F || (way - their.way).lengthSquared() > 0.0F) {
+        their.age = 0.0F;
+        their.isNews = true;
+    }
+    their.place = now;
+    their.way = way;
 }
 
 /* The last one that they drove, as they may come back to it. */
@@ -141,7 +147,6 @@ void Garage::make(int32_t player) {
 }
 
 void Garage::drive(int32_t player) {
-    constexpr float longestGuess = 0.4F; /* seconds */
     Place &their = places_[player];
     const Player own = Player::current();
     const bool isDriver = own.vehicle() == their.vehicle && seatOf(own) == seats::driver;
@@ -155,14 +160,16 @@ void Garage::drive(int32_t player) {
         log("[cars] drives away with the vehicle of a friend");
         return;
     }
-    const float ahead = their.silence < longestGuess ? their.silence : longestGuess;
-    glide(their.vehicle, their.place + (their.way * ahead), their.way, unpackTurn(their.told.turn));
+    const Vec3 place = their.track.follow(their.place, their.way, their.isNews, their.age);
+    their.isNews = false;
+    glide(their.vehicle, place, their.way, unpackTurn(their.told.turn));
 }
 
 void Garage::show(int32_t player) {
     constexpr float isGone = 3.0F; /* seconds */
     Place &their = places_[player];
     their.silence = playerSilence(player);
+    their.age += frameSeconds();
     const bool isWanted = their.told.model != 0 && their.silence < isGone &&
                           Player::current().distanceTo(their.place) < inSight;
     if (their.told.number != their.refused && taken_ == firstOwnVehicle + player) {

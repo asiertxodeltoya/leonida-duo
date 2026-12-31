@@ -1123,6 +1123,40 @@ TEST(theVehicleOfAGuestIsHere) {
     CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
 }
 
+/* The messages of a friend arrive now a frame early and now a frame late. */
+TEST(unevenMessagesDoNotShakeTheCarOfAFriend) {
+    constexpr float speed = 20.0F; /* metres per second */
+    constexpr int32_t late[] = {0, 1, 2, 2, 1, 0, 1, 0}; /* frames, and never back in time */
+    startHost();
+    connect(0);
+    garageFrames(1, vehicleAt(20.0F, 1), 60);
+    const int32_t slot = slotOf(&garage.vehicle(firstOwnVehicle + 1).handle());
+    OwnVehicle theirs = vehicleAt(20.0F, 1);
+    theirs.way[1] = packLength(speed);
+    float slowest = speed;
+    float fastest = speed;
+    for (int32_t i = 0; i < 180; i++) {
+        const int32_t sent = i - late[i % count(late)];
+        const float now = speed * static_cast<float>(sent) * frameSeconds();
+        theirs.place[1] = packLength(now);
+        garageFrames(1, theirs, 1);
+        moveTo(slot, things[slot].position + (things[slot].velocity * frameSeconds()));
+        if (i >= 90) {
+            slowest = std::min(slowest, things[slot].velocity.y);
+            fastest = std::max(fastest, things[slot].velocity.y);
+        }
+    }
+    CHECK(fastest - slowest < 2.5F); /* it was 6.2 when each message was taken for the truth */
+    /* It stops, and gets to the right place although nothing new is said. */
+    const Vec3 end = fake::playerPosition + Vec3{.x = 20.0F, .y = unpackVector(theirs.place).y};
+    theirs.way[1] = 0;
+    for (int32_t i = 0; i < 90; i++) {
+        garageFrames(1, theirs, 1);
+        moveTo(slot, things[slot].position + (things[slot].velocity * frameSeconds()));
+    }
+    CHECK(isAbout(things[slot].position, end, 0.15F));
+}
+
 TEST(aParkedOneMakesRoomForTheVehicleOfAFriend) {
     startHost();
     connect(0);

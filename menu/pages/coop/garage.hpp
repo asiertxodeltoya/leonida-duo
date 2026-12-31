@@ -49,6 +49,9 @@ class Garage {
         ol::Vec3 place;
         ol::Vec3 way;
         float silence = 0.0F; /* seconds */
+        float age = 0.0F;     /* seconds since they first said this place */
+        bool isNews = false;  /* they have said it since the last frame in which the vehicle was here */
+        Track track;
         ol::Vehicle vehicle;
         uint16_t made = 0;    /* the number of the one that is here */
         uint16_t refused = 0; /* the number of one that did not load, or that is this player's now */
