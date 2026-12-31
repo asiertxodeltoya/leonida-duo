@@ -6,7 +6,7 @@ It joins a host like another console does, and walks around them: standing, walk
 close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
 --rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
 get in, and drive around. With --gives the player gets that many dollars from them, and with --wanted the police. With
---waypoint they set one on the map, 300 metres to the north of the player.
+--waypoint they set one on the map, 300 metres to the north of the player. --name gives the first of them another name.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --friends 3
@@ -52,6 +52,7 @@ NAMES = ("Alex", "Sam", "Kim")
 LUCIA, JASON = 0x6B13B6B43F959856, 0xFBF1DAE41545B75D  # the models
 LOOKS = (LUCIA, 0x1AC332332A7E7C3F, 0xEB357E38621B8C2E)  # Lucia, Boobie Ike and Phil Cassidy
 MOST_FRIENDS = len(NAMES)
+MOST_NAME = 15  # bytes
 ALIVE, RIDING, AWAY, FIGHTING = 1, 2, 4, 8
 NOBODY = 0xFF
 WHY = {7: "wrong code", 8: "another version of the game", 9: "another version of the mod"}
@@ -405,8 +406,9 @@ class Walk:
     BLOW, EACH_BLOW = 30, 2.0  # thousandths of a full health, seconds
 
     def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
-                 waypoint: bool = False) -> None:
+                 waypoint: bool = False, title: str = "") -> None:
         self.index = index
+        self.title = title or NAMES[index]
         self.gives, self.stars = gives, stars
         self.sets_waypoint = waypoint
         self.waypoint = 0
@@ -440,7 +442,7 @@ class Walk:
         if self.sets_waypoint and self.time > 8 and not self.waypoint:
             self.waypoint = (round(theirs[1] + 300) & 0xFFFF) << 16 | round(theirs[0]) & 0xFFFF
         return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
-                               NAMES[self.index].encode(), opponent, stars, theirs[15], *harm,
+                               self.title.encode(), opponent, stars, theirs[15], *harm,
                                *[given] * (MOST_FRIENDS + 1), 0, self.waypoint)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
@@ -467,6 +469,13 @@ class Walk:
         return "fights" if self.fights else self.PARTS[self.part][0]
 
 
+def plain_name(text: str) -> str:
+    """As the console wants it, see isPlainName in menu/pages/coop/peer.cpp."""
+    if len(text.encode()) > MOST_NAME or "~" in text or not text.isprintable():
+        raise argparse.ArgumentTypeError(f"at most {MOST_NAME} bytes, and without ~")
+    return text
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("address", nargs="?", help="of the console that is the host")
@@ -480,6 +489,7 @@ def main() -> None:
     parser.add_argument("--gives", type=int, default=0, help="how many dollars everybody gets")
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
     parser.add_argument("--waypoint", action="store_true", help="set one on the map")
+    parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
     parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host: how many walk around")
     parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host: how many drive around")
     parser.add_argument("--car", type=lambda text: int(text, 0), default=0, help="their model, as a number")
@@ -493,7 +503,8 @@ def main() -> None:
         parser.error("give the address of the host, or --host")
 
     versions = (args.game, args.menu)
-    walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0) for i in range(args.friends)]
+    walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "")
+             for i in range(args.friends)]
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]
         parts = [list(enumerate(walks))]  # the host speaks for all, without the number of the guest
@@ -557,7 +568,7 @@ def waypoint_text(packed: int) -> str:
 def show(friend: Friend, walkers: list) -> None:
     x, y, z = friend.theirs[:3]
     speed = math.hypot(*friend.theirs[3:5])
-    name = NAMES[walkers[0][1].index]
+    name = walkers[0][1].title
     own = 0 if friend.is_host else friend.player
     others = ", ".join(f"{other[12].rstrip(bytes(1)).decode(errors='replace')} ({player + 1})"
                        for player, other in sorted(friend.others.items()))

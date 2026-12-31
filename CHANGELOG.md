@@ -4,6 +4,14 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## After 0.8.0, only the tools
+
+**What:** `tools/coop_friend.py --name "Somebody"` gives the first pretend friend another name than Alex, of at most 15
+bytes. That tells apart whose test it is when several people try something in one game.
+
+**Tests:** the connection between simulated consoles works as before, and names that are too long are turned down. The
+mod did not change, so 0.8.0 stays the version to play with.
+
 ## 0.8.0
 
 **What:**
@@ -30,8 +38,9 @@ the log tells both numbers.
 721 of the base, 193 of the loader, 20 of the hidden parts, the examples of the docs, the texts and the number types.
 The new natives were found in the game file at the same addresses.
 
-**Console:** not tried yet. Look at these first: whether the dots and the waypoint show up, whether the guest still sees
-odd things, and whether the amounts in the lines `[loot]` are right now.
+**Console:** it loads on one, in place of 0.7.2, and finds all 146 natives. Nobody has played it yet. Look at these
+first: whether the dots and the waypoint show up, whether the guest still sees odd things, and whether the amounts in
+the lines `[loot]` are right now.
 
 **Open:** parked vehicles are different ones on each console. A friend may seem to drive through one.
 
