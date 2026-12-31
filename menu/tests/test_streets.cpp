@@ -1288,6 +1288,12 @@ TEST(theHostRidesWithAGuest) {
     CHECK_EQUAL(said<HostMessage>().street.ride.seat, seats::passenger);
     CHECK_EQUAL(said<HostMessage>().street.taken, 0);
     CHECK_EQUAL(framesOf(1, buttons::triangle) & buttons::triangle, 0U); /* and out again */
+    CHECK_EQUAL(framesOf(2, buttons::padLeft) & buttons::padLeft, buttons::padLeft); /* it would throw the friend out */
+    message.ride = {}; /* the friend got out: now the player may take the wheel */
+    message.player = alexAt(5.0F, 0);
+    message.vehicle.isDriven = 0;
+    framesOf(3);
+    CHECK_EQUAL(framesOf(2, buttons::padLeft) & buttons::padLeft, 0U);
 }
 
 TEST(aGuestRidesWithTheHost) {

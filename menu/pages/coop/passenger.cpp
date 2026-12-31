@@ -18,7 +18,8 @@ int32_t freeSeat(const Vehicle &vehicle) {
     return seats::driver;
 }
 
-/* They walk to the door. When that takes too long, such as when the friend already drives off, they sit there at once. */
+/* They walk to the door. When that takes too long, such as when the friend already drives off, they sit there at
+ * once. */
 void Passenger::getIn() {
     constexpr float longEnough = 5.0F; /* seconds */
     constexpr float tooFar = 15.0F;    /* metres */
@@ -42,21 +43,22 @@ void Passenger::getIn() {
     vehicle_ = {};
 }
 
-/* The game lets a passenger move over to the wheel, also while the one who stands for the friend sits there. The game
- * forgets that they should not. */
+/* With D-pad Left, the game lets a passenger take the wheel and throws the driver out. So it does not see that button
+ * while a friend drives. Should they get there in another way, they go back to a seat beside or behind. */
 void Passenger::stay(List<const Lift> lifts) {
     constexpr float each = 0.5F; /* seconds */
     const Player player = Player::current();
     const Vehicle vehicle = player.vehicle();
     untilSeat_ -= frameSeconds();
-    if (untilSeat_ > 0.0F) {
-        return;
-    }
-    untilSeat_ = each;
     for (const Lift &lift : lifts) {
         if (!lift.vehicle || lift.vehicle != vehicle) {
             continue;
         }
+        hideButtons(buttons::padLeft);
+        if (untilSeat_ > 0.0F) {
+            return;
+        }
+        untilSeat_ = each;
         player.setStaysInSeat(true);
         const int32_t seat = freeSeat(vehicle);
         if (menu::natives::pedSeat.call<int32_t>(player) == seats::driver && seat != seats::driver) {

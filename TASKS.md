@@ -25,5 +25,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Everybody has their own missions | 0.4.1 | see the tasks |
 | Everybody has their own traffic and people | 0.5.0 | A, see 0.6.0 |
 | A part of the money was split again | 0.7.0 | A, see 0.7.1 |
-| A passenger ended up in the seat of the driver | 0.7.0 | A, see 0.7.1 |
+| D-pad Left of a passenger throws the driver out, as the game has it | 0.7.0 | A, see 0.7.2 |
 | Nobody runs away or calls the police when a guest hurts somebody | 0.7.0 | A, see 0.7.1 |

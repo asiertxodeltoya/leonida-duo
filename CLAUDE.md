@@ -146,6 +146,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
   screen:
   `forget()` is for when the game removed everything, `leave()` for when you have to do it.
 - `insideSeatCount()` counts the driver, whose seat is -1. The last seat is the count minus two.
+- D-pad Left of a passenger is how the game lets them take the wheel, and it throws the driver out. `passenger` hides
+  it while a friend drives. Look for such buttons of the game before you blame the mod.
 - While the game adds money, the sum can be too high for some frames. `loot` waits until it is at rest.
 - `pedDamage` hurts somebody, but they do not notice who did it. They have to be told to run or to fight.
 - People who stand for a friend must ignore events, or they run away from a shot by themselves.
