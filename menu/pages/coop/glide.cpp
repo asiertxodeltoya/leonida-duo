@@ -10,7 +10,7 @@ Vec3 cross(const Vec3 &a, const Vec3 &b) {
 
 } // namespace
 
-void glide(const Vehicle &vehicle, const Vec3 &place, const Vec3 &way, const Turn &turn) {
+void glide(const Vehicle &vehicle, const Vec3 &place, const Vec3 &way, const StreetTurn &turn) {
     constexpr float tooFar = 8.0F;     /* metres */
     constexpr float closesIn = 4.0F;   /* parts of the gap per second */
     constexpr float turnsIn = 5.0F;

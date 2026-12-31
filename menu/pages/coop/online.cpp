@@ -118,7 +118,7 @@ void openOutfits(const Page & /*page*/) {
     const uint64_t model = shownModel();
     int32_t size = 0;
     entries[size++] = {.name = "Normal", .id = 0};
-    for (const OutfitName &outfit : outfitNames) {
+    for (const CastOutfit &outfit : castOutfits) {
         if (size < count(entries) && Outfit::exists(model, outfit.variant)) {
             entries[size++] = {.name = outfit.name, .id = outfit.variant};
         }
@@ -139,7 +139,7 @@ void openOutfits(const Page & /*page*/) {
 Page outfitsPage = {.title = "Outfit", .opened = openOutfits};
 
 void writeOutfit(TextWriter &out) {
-    for (const OutfitName &outfit : outfitNames) {
+    for (const CastOutfit &outfit : castOutfits) {
         if (ownOutfit[0] != 0 && outfit.variant == ownOutfit[0]) {
             out.append(Name{outfit.name});
             return;
@@ -722,11 +722,11 @@ constexpr Item items[] = {
         .about("When this is off, only your friends see your character and outfit"),
     Section("Together"),
     Toggle("Friends can hurt me", canBeHurt)
-        .about("Their blows, shots and cars. It can kill you, and that ends a mission, so switch it off for those"),
+        .about("Their blows, shots and cars. That can kill you, so switch it off for missions"),
     Toggle("Time of the host", hasTimeOfHost).about("When you go to a friend, it gets as late as it is there"),
     Toggle("Streets of the host", hasStreetsOfHost)
         .needs(needs<Crowd::needs>)
-        .about("Near the host, you have their traffic and people instead of your own. Switch it off for own missions"),
+        .about("Near the host, you have their traffic and people. Switch it off for missions of your own"),
     Toggle("Share the money", sharesMoney)
         .needs(needs<Loot::needs>)
         .about("Whatever you earn is split between all who are near. The others decide the same about theirs"),

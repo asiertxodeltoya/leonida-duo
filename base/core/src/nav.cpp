@@ -571,6 +571,7 @@ RowPath Navigation::selectedPath() const {
 void Navigation::openAt(List<const int32_t> rows) {
     isOpen_ = true;
     isOpenForWindow_ = false;
+    isOnOwnPage_ = false;
     depth_ = 1;
     releaseDirections();
     cancelTaps();
@@ -587,6 +588,32 @@ void Navigation::openAt(List<const int32_t> rows) {
         enter(openOriginOf(page, page.items[row]).item->page());
     }
     finishFrame();
+}
+
+/* Where it was, like the whole menu. */
+void Navigation::openOwnPage() {
+    if (isOnOwnPage_) {
+        open();
+        return;
+    }
+    const Page &first = *levels_[0].page;
+    for (int32_t row = 0; row < first.items.size(); row++) {
+        if (isCategory(first.items[row]) && &first.items[row].page() == ownPage_) {
+            openAt({&row, 1});
+            isOnOwnPage_ = true;
+            return;
+        }
+    }
+    open();
+}
+
+void Navigation::openAll(bool startsAgain) {
+    if (startsAgain) {
+        isOnOwnPage_ = false;
+        depth_ = 1;
+        moveCursorToStart(levels_[0]);
+    }
+    open();
 }
 
 void Navigation::activate(const Item &item, NavigationEvents &events) {
@@ -672,12 +699,19 @@ void Navigation::handlePage(const Input &input, NavigationEvents &events, float 
 NavigationEvents Navigation::update(const Input &input, float seconds) {
     NavigationEvents events;
     const bool isHotkey = hotkeyHold_ != 0 && (input.held & hotkeyHold_) == hotkeyHold_;
-    const bool isCombo = openCombo_ != 0 && (input.held & openCombo_) == openCombo_;
-    if (isCombo && !isHotkey && input.isPressed(openCombo_)) {
+    const auto isCompleted = [&input, isHotkey](uint32_t combo) {
+        return combo != 0 && !isHotkey && (input.held & combo) == combo && input.isPressed(combo);
+    };
+    const bool opensAll = isCompleted(openAll_);
+    if (opensAll || isCompleted(openCombo_)) {
         events.opened = !isOpen_;
         events.closed = isOpen_;
         if (isOpen_) {
             close();
+        } else if (opensAll) {
+            openAll(isOnOwnPage_);
+        } else if (ownPage_) {
+            openOwnPage();
         } else {
             open();
         }

@@ -43,6 +43,7 @@ void press(uint32_t buttons);
 
 /* The buttons that open and close the menu at first. */
 inline constexpr uint32_t openCombo = buttons::r3 | buttons::padRight;
+inline constexpr uint32_t openAllCombo = buttons::r3 | buttons::padLeft; /* when a page opens by itself */
 void openMenu();
 
 /* Moves to the row with this label. Returns false when the page has none. */

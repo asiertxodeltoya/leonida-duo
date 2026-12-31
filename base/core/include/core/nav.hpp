@@ -115,6 +115,9 @@ struct VisibleRows {
  * Going back into the submenu that was left last finds the cursor where it was, at every level.
  * Choosing another submenu forgets that.
  *
+ * A page behind a row of the first one can be a menu of its own: then the open combo opens that one, another combo opens
+ * the whole menu, and Circle closes both. Either combo closes what is open.
+ *
  * With categories, the first page is a list that stays beside the menu. The menu shows the page of one of its submenus,
  * and L1 and R1 go to the page before and after it. Circle closes the menu from there.
  */
@@ -173,6 +176,12 @@ class Navigation {
     void setCategories(bool shown) { wantsCategories_ = shown; }
     void setOpenCombo(uint32_t buttons) { openCombo_ = buttons; }
 
+    /* The open combo opens this page, and `buttons` the whole menu. */
+    void setOwnPage(const Page *page, uint32_t buttons) {
+        ownPage_ = page;
+        openAll_ = buttons;
+    }
+
     /* While all of these are held, the open combo does nothing. 0 for none. */
     void setHotkeyHold(uint32_t buttons) { hotkeyHold_ = buttons; }
 
@@ -184,6 +193,7 @@ class Navigation {
     [[nodiscard]] bool isOpenForWindow() const { return isOpenForWindow_; }
 
     [[nodiscard]] uint32_t openCombo() const { return openCombo_; }
+    [[nodiscard]] uint32_t openAll() const { return openAll_; }
 
     /* Of the page that is shown. */
     [[nodiscard]] int32_t visibleRows() const;
@@ -202,7 +212,7 @@ class Navigation {
     [[nodiscard]] uint32_t searchButton() const { return searchButton_; }
     [[nodiscard]] uint32_t addButton() const { return addButton_; }
     [[nodiscard]] bool hasTyping() const { return canType_; }
-    [[nodiscard]] bool isOnFirstPage() const { return depth_ <= (categories() ? 2 : 1); }
+    [[nodiscard]] bool isOnFirstPage() const { return depth_ <= (categories() || isOnOwnPage_ ? 2 : 1); }
 
     /* The first page while it is beside the menu, with the cursor on the category that is shown, or nullptr. */
     [[nodiscard]] const Level *categories() const {
@@ -233,6 +243,9 @@ class Navigation {
 
     static constexpr int32_t mostLevels = 10;
 
+    void openOwnPage();
+    void openAll(bool startsAgain);
+
     [[nodiscard]] Level &current() { return levels_[depth_ - 1]; }
 
     bool move(const Input &input, Direction direction, float seconds);
@@ -255,6 +268,9 @@ class Navigation {
     bool wantsCategories_ = false;
     bool canType_ = false;
     uint32_t openCombo_ = 0;
+    uint32_t openAll_ = 0;
+    const Page *ownPage_ = nullptr;
+    bool isOnOwnPage_ = false; /* it is the menu that was opened last, on the level after the first page */
     VisibleRows visibleRows_;
     int32_t depth_ = 1;
     Level levels_[mostLevels];

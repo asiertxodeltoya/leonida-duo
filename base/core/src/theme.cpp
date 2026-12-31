@@ -4,6 +4,7 @@
 #include "core/controls.hpp"
 #include "core/language.hpp"
 #include "core/themes.hpp"
+#include "ol/feature.hpp"
 #include "ol/input.hpp"
 #include "ol/keyboard.hpp"
 #include "ol/menu.hpp"
@@ -57,6 +58,7 @@ namespace {
 constexpr Setting settings[] = {
     {"open_left", config.openLeft, openLeftNames, 0},
     {"open_right", config.openRight, openRightNames, 0},
+    {"open_all", config.openAll, openLeftNames, 1},
     {"search_r3", config.search, true},
     {"other_programs", config.otherPrograms, false},
     {"external_input", config.externalInput, false},
@@ -161,6 +163,21 @@ uint32_t searchButton() {
 
 uint32_t openComboButtons() {
     return leftButtons[config.openLeft].button | rightButtons[config.openRight].button;
+}
+
+/* The page goes first when both have the same buttons. */
+uint32_t openAllButtons() {
+    if (!menuDefinition.ownPage) {
+        return 0;
+    }
+    if (config.openAll == config.openLeft) {
+        config.openAll = (config.openAll + 1) % static_cast<int32_t>(count(leftButtons));
+    }
+    return leftButtons[config.openAll].button | rightButtons[config.openRight].button;
+}
+
+void writeOpenAllHelp(TextWriter &out) {
+    out.append(rightButtons[config.openRight].help, " + ", leftButtons[config.openAll].help);
 }
 
 void writeOpenComboHelp(TextWriter &out) {

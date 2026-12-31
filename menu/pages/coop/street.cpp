@@ -20,7 +20,7 @@ float unpackAngle(uint32_t packed, uint32_t shift, uint32_t bits) {
 
 } // namespace
 
-uint32_t packTurn(const Turn &turn) {
+uint32_t packTurn(const StreetTurn &turn) {
     const Vec3 &forward = turn.forward;
     const Vec3 &right = turn.right;
     const float roofUp = (right.x * forward.y) - (right.y * forward.x);
@@ -31,7 +31,7 @@ uint32_t packTurn(const Turn &turn) {
            (packAngle(roll, otherBits) << (headingBits + otherBits));
 }
 
-Turn unpackTurn(uint32_t packed) {
+StreetTurn unpackTurn(uint32_t packed) {
     const float heading = unpackAngle(packed, 0, headingBits);
     const float pitch = unpackAngle(packed, headingBits, otherBits);
     const float roll = unpackAngle(packed, headingBits + otherBits, otherBits);

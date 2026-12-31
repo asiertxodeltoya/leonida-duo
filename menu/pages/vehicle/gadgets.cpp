@@ -1,0 +1,110 @@
+#include "vehicle/gadgets.hpp"
+
+#include "teleport/teleport.hpp"
+
+using namespace ol;
+
+namespace gadgets {
+
+namespace {
+
+/* --- Hydraulics ------------------------------------------------------------------------------ */
+
+/* Kicks the vehicle up on the side away from where the stick points. */
+void hop(const Vehicle &vehicle) {
+    constexpr Vec3 up = {.z = 1.0F};
+    constexpr float kickSpeed = 3.5F;
+    constexpr float tiltSpeed = 1.5F / 127.0F; /* radians per second, for each step of the stick */
+    const Stick stick = padInput().leftStick;
+    vehicle.push(up, kickSpeed);
+    vehicle.setSpin(static_cast<float>(-stick.y) * tiltSpeed, static_cast<float>(stick.x) * tiltSpeed, 0.0F);
+}
+
+/* --- Auto-drive ------------------------------------------------------------------------------ */
+
+class AutoDriver {
+  public:
+    void start(const Vehicle &vehicle, const Vec3 &destination) {
+        constexpr float speed = 25.0F;
+        constexpr int32_t style = 0x104083;
+        constexpr float stopDistance = 10.0F;
+        vehicle_ = vehicle;
+        destination_ = destination;
+        stillSeconds_ = 0.0F;
+        menu::natives::pedDriveTo.call(Player::current(), vehicle, destination, speed, style, 1, stopDistance,
+                                       stopDistance, 0, 0);
+    }
+
+    void stop() {
+        if (vehicle_.handle()) {
+            Player::current().stop();
+        }
+        vehicle_ = {};
+        autoDrive = false;
+    }
+
+    void watch(const Vehicle &vehicle) {
+        constexpr float arrived = 15.0F; /* metres */
+        constexpr float endOfRoad = 250.0F;
+        constexpr float endOfRoadSeconds = 10.0F;
+        constexpr float waitingSpeed = 0.5F;
+        const float distance = (destination_ - vehicle.position()).horizontalLength();
+        const bool isStill = vehicle.velocity().horizontalLength() < waitingSpeed;
+        stillSeconds_ = isStill ? stillSeconds_ + frameSeconds() : 0.0F;
+        if (vehicle != vehicle_) {
+            stop();
+        } else if (distance < arrived) {
+            stop();
+            showHelp("You have arrived.");
+        } else if (stillSeconds_ > endOfRoadSeconds && distance < endOfRoad) {
+            stop();
+            showHelp("The road goes no nearer.");
+        }
+    }
+
+  private:
+    Vehicle vehicle_;
+    Vec3 destination_;
+    float stillSeconds_ = 0.0F;
+};
+
+AutoDriver driver;
+
+} // namespace
+
+bool hydraulics;
+bool autoDrive;
+
+void changeAutoDrive() {
+    const Player player = Player::current();
+    const Vehicle vehicle = player.vehicle();
+    Vec3 destination;
+    if (!autoDrive) {
+        driver.stop();
+    } else if (!vehicle || menu::natives::pedSeat.call<int32_t>(player) != seats::driver) {
+        autoDrive = false;
+        showProblem("Sit at the wheel of a vehicle first.");
+    } else if (!findWaypoint(destination)) {
+        autoDrive = false;
+        showProblem("Set a waypoint on the map first.");
+    } else {
+        destination.z = vehicle.position().z + 1.0F;
+        driver.start(vehicle, destination);
+    }
+}
+
+void update() {
+    constexpr float onGround = 1.5F; /* metres */
+    const Vehicle vehicle = Player::current().vehicle();
+    if (autoDrive) {
+        driver.watch(vehicle);
+    }
+    if (!vehicle) {
+        return;
+    }
+    if (hydraulics && padInput().isPressed(buttons::l1) && vehicle.height() < onGround) {
+        hop(vehicle);
+    }
+}
+
+} // namespace gadgets

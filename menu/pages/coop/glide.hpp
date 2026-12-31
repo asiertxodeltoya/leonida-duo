@@ -4,7 +4,7 @@
 
 /* Keeps a vehicle where the one on the other console is. The game still turns its wheels and lets it bump into things.
  * Call it in every frame. */
-void glide(const ol::Vehicle &vehicle, const ol::Vec3 &place, const ol::Vec3 &way, const Turn &turn);
+void glide(const ol::Vehicle &vehicle, const ol::Vec3 &place, const ol::Vec3 &way, const StreetTurn &turn);
 
 /* Takes the parked ones of this console out of the way of a vehicle that was just made here for another console, as each
  * console parks its own ones. Two in one place would throw each other around. */

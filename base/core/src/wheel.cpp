@@ -360,18 +360,23 @@ static_assert(wheelPageCount == 5, "every page is saved");
 
 /* The menu goes first when both have the same buttons. */
 int32_t choiceBefore;
+bool isNewHere; /* until the first frame: where it is at first is no news */
 
-void avoidOpenCombo(uint32_t openCombo) {
+void avoidOpenCombos(const WheelConditions &conditions) {
     const int32_t size = count(wheelButtons);
     const bool isByPlayer = buttonChoice != choiceBefore;
-    if (combo() == openCombo) {
-        const bool goesBack = isByPlayer && buttonChoice == wrap(choiceBefore - 1, size);
+    const bool goesBack = isByPlayer && buttonChoice == wrap(choiceBefore - 1, size);
+    const int32_t wanted = buttonChoice;
+    while (combo() == conditions.openCombo || combo() == conditions.openAll) {
         buttonChoice = wrap(buttonChoice + (goesBack ? -1 : 1), size);
-        if (!isByPlayer) {
+    }
+    if (buttonChoice != wanted) {
+        if (!isByPlayer && !(isNewHere && conditions.openAll != 0)) {
             showNotice({"The quick wheel is on {1} now", MenuText{buttonNames[buttonChoice]}});
         }
     }
     choiceBefore = buttonChoice;
+    isNewHere = false;
 }
 
 } // namespace
@@ -428,6 +433,7 @@ bool isQuickWheelOpen() {
 void resetWheel() {
     isUsed = isInMenu(quickWheelFeature);
     choiceBefore = buttonChoice;
+    isNewHere = true;
     shownPage = 0;
     canOpen = false;
     withheld = 0;
@@ -442,10 +448,11 @@ WheelFrame updateWheel(const Input &controller, const WheelConditions &condition
     if (!isUsed) {
         return frame;
     }
-    avoidOpenCombo(conditions.openCombo);
+    avoidOpenCombos(conditions);
     const bool isHotkey =
         conditions.hotkeyHold != 0 && (controller.held & conditions.hotkeyHold) == conditions.hotkeyHold;
-    const bool opensMenu = !isHotkey && isCompleted(controller, conditions.openCombo);
+    const bool opensMenu = !isHotkey && (isCompleted(controller, conditions.openCombo) ||
+                                         (conditions.openAll != 0 && isCompleted(controller, conditions.openAll)));
     const bool canShow = !wasGamePaused() && conditions.canShow && !isTyping() && !opensMenu;
     uint32_t taken = 0;
     stickFrames = stickFrames > 0 && isTilted(controller.rightStick, 40) ? stickFrames - 1 : 0;

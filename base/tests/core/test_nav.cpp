@@ -765,3 +765,37 @@ TEST(aFirstPageWithoutSubmenusHasNoCategories) {
     CHECK(menu.navigation.top().page == &longPage);
     CHECK(menu.tap(buttons::circle).closed);
 }
+
+/* The usual buttons open one page of the menu, and others all of it. */
+TEST(aPageCanBeAMenuOfItsOwn) {
+    static constexpr Item ownItems[] = {Info("Own 1", nullptr), Submenu("Deeper", longPage), Info("Own 3", nullptr)};
+    static constexpr Page own = {.title = "Own", .items = ownItems};
+    static constexpr Item allItems[] = {Info("First", nullptr), Info("Second", nullptr), Submenu("Own", own)};
+    static constexpr Page all = {.title = "All", .items = allItems};
+    Menu menu(all);
+    menu.tap(test::openCombo);
+    menu.navigation.setOwnPage(&own, test::openAllCombo);
+
+    CHECK(menu.tap(test::openCombo).opened);
+    CHECK_EQUAL(menu.navigation.top().page, &own);
+    menu.tap(buttons::padDown);
+    menu.tap(buttons::cross);
+    CHECK_EQUAL(menu.navigation.top().page, &longPage);
+    CHECK(menu.tap(buttons::circle).moved);
+    CHECK(menu.tap(buttons::circle).closed); /* it does not lead to the whole menu */
+
+    menu.tap(test::openCombo);
+    CHECK_EQUAL(menu.navigation.top().page, &own);
+    CHECK_EQUAL(menu.cursor(), 1); /* where it was */
+    CHECK(menu.tap(test::openAllCombo).closed);
+
+    CHECK(menu.tap(test::openAllCombo).opened);
+    CHECK_EQUAL(menu.navigation.top().page, &all);
+    CHECK_EQUAL(menu.cursor(), 0);
+    menu.tap(buttons::padUp);
+    menu.tap(buttons::cross);
+    CHECK_EQUAL(menu.navigation.top().page, &own);
+    CHECK(menu.tap(buttons::circle).moved); /* from here it does */
+    CHECK_EQUAL(menu.navigation.top().page, &all);
+    CHECK(menu.tap(buttons::circle).closed);
+}

@@ -5,13 +5,13 @@ namespace {
 /* The names here are the same in every language. */
 
 /* `variant` is the game's own name for it. */
-constexpr OutfitName outfit(const char *name, const char *variant) {
+constexpr CastOutfit outfit(const char *name, const char *variant) {
     return {.name = name, .variant = ol::textKeyOf(variant)};
 }
 
 /* Name of each variant of clothes. A model has only some of them. */
 
-constexpr OutfitName names[] = {
+constexpr CastOutfit names[] = {
     outfit("A Favor for Shirley 00", "ft_bbncru_00"),
     outfit("Accomplice", "accomplice"),
     outfit("Accomplice 01", "accomplice01"),
@@ -1420,4 +1420,4 @@ constexpr OutfitName names[] = {
 
 } // namespace
 
-const ol::List<const OutfitName> outfitNames = names;
+const ol::List<const CastOutfit> castOutfits = names;

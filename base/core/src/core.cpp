@@ -91,6 +91,7 @@ PadState pad;
 Atomic<bool> menuOpen;
 Atomic<uint32_t> menuButtons; /* what the game does not see while the menu is open */
 Atomic<uint32_t> openCombo;   /* 0 while the menu cannot be opened */
+Atomic<uint32_t> openAll;     /* the same for the whole menu, when a page of it has the usual buttons */
 Gate tickGate;
 Gate renderGate;
 Atomic<bool> renderSeen;
@@ -271,7 +272,15 @@ void greet() {
     char buttons[64];
     TextWriter combo(buttons);
     writeOpenComboHelp(combo);
-    if (showHelp({"~b~{1}~s~ v{2} loaded~n~Press {3} to open", version::menuName, version::menu, combo.text()})) {
+    char otherButtons[64];
+    TextWriter all(otherButtons);
+    writeOpenAllHelp(all);
+    const Page *const own = menuDefinition.ownPage;
+    const bool isShown =
+        own ? showHelp({"~b~{1}~s~ v{2} loaded~n~{3}: co-op~n~{4}: all mods", version::menuName, version::menu,
+                        combo.text(), all.text()})
+            : showHelp({"~b~{1}~s~ v{2} loaded~n~Press {3} to open", version::menuName, version::menu, combo.text()});
+    if (isShown) {
         log("[ol] ready to play, help text shown");
         greeted = true;
     }
@@ -281,7 +290,8 @@ void greet() {
 bool isHeldByKeyboard(bool canShow) {
     constexpr uint32_t hudReturns = 60; /* frames */
     const uint32_t combo = navigation.openCombo();
-    if (isTyping() && (input.held & combo) == combo) {
+    const uint32_t all = navigation.openAll();
+    if (isTyping() && ((input.held & combo) == combo || (all != 0 && (input.held & all) == all))) {
         resetKeyboard(); /* these buttons only arrive here without a keyboard, so they close the menu */
         waitsForRelease = false;
     }
@@ -294,7 +304,7 @@ bool isHeldByKeyboard(bool canShow) {
         return false;
     }
     waitsForRelease =
-        (input.held & (navigation.usedButtons() | combo)) != 0 || (!canShow && frames - typedAt < hudReturns);
+        (input.held & (navigation.usedButtons() | combo | all)) != 0 || (!canShow && frames - typedAt < hudReturns);
     return true;
 }
 
@@ -310,6 +320,7 @@ bool updateQuickWheel(bool canShow) {
                                                          .canShow = canShow,
                                                          .isMenuOpen = navigation.isOpen(),
                                                          .openCombo = navigation.openCombo(),
+                                                         .openAll = navigation.openAll(),
                                                          .hotkeyHold = hotkeyHold(),
                                                          .claimed = (rule.holder & buttons::r3) != 0 ? rule.hidden : 0,
                                                      });
@@ -362,6 +373,7 @@ void typeNumber(const Item &item, const RowPath &path) {
 /* Returns whether the menu was closed. */
 bool updateNavigation(bool canShow) {
     navigation.setOpenCombo(openComboButtons());
+    navigation.setOwnPage(menuDefinition.ownPage, openAllButtons());
     navigation.setSearchButton(searchButton());
     navigation.setAddButton(addRowButton());
     navigation.setHotkeyHold(hotkeyHold());
@@ -502,6 +514,7 @@ void runFrame() {
         greet();
     }
     openCombo.store(canShow ? navigation.openCombo() : 0);
+    openAll.store(canShow ? navigation.openAll() : 0);
     menuOpen.store(navigation.isOpen());
     menuButtons.store(navigation.usedButtons());
 
@@ -530,8 +543,8 @@ void runFrame() {
 }
 
 void noteButtons(uint32_t held) {
-    const uint32_t combo = openCombo.load();
-    const bool isCombo = combo != 0 && (held & combo) == combo;
+    const auto isHeld = [held](uint32_t combo) { return combo != 0 && (held & combo) == combo; };
+    const bool isCombo = isHeld(openCombo.load()) || isHeld(openAll.load());
     const ButtonsSeen seen = isCombo ? ButtonsSeen::Combo : ButtonsSeen::Controller;
     if (startup.load() == Startup::Done && buttonsSeen.load() < seen) {
         buttonsSeen.store(seen);
@@ -695,7 +708,9 @@ void startCore(const Host *host) {
     openedOnce = false;
     featuresReady = false;
     navigation = Navigation(menuDefinition.firstPage, Panel::fittingRows(config.theme), openComboButtons());
+    navigation.setOwnPage(menuDefinition.ownPage, openAllButtons());
     openCombo.store(navigation.openCombo());
+    openAll.store(navigation.openAll());
     log("[ol] core init");
     startup.store(Startup::Done);
 }
@@ -777,9 +792,11 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (isHotkey) {
         hidden |= pad.hotkeys.load();
     }
-    const uint32_t combo = openCombo.load();
-    if (!isHotkey && combo != 0 && (held & combo) == combo) {
-        hidden |= combo;
+    const uint32_t combos[] = {openCombo.load(), openAll.load()};
+    for (const uint32_t combo : combos) {
+        if (!isHotkey && combo != 0 && (held & combo) == combo) {
+            hidden |= combo;
+        }
     }
     const uint32_t wheel = pad.wheelCombo.load();
     if (!isHotkey && (held & wheel) == wheel && (held & ~previous & wheel) != 0) {

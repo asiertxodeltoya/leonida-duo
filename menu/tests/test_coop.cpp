@@ -659,7 +659,7 @@ TEST(aFriendFarAwayIsOnlyALine) {
 
 TEST(theNameIsAboveTheFriend) {
     startConnected();
-    test::press(test::openCombo); /* the menu has their name too, and the help at first */
+    test::press(test::openAllCombo); /* the menu has their name too, and the help at first */
     test::game.clock += 60'000'000; /* a minute */
     framesOf(friendAt(place), 3);
     CHECK(!test::shows("Alex")); /* not on the screen */
@@ -1115,4 +1115,22 @@ TEST(aLookThatDoesNotLoadIsLeftOut) {
     OutfitLoaded::result = 1;
     test::frames(200);
     CHECK_EQUAL(Wear::count, 0); /* until they choose again */
+}
+
+/* R3 and D-pad Right for the friends, R3 and D-pad Left for all of OpenLeonidaMenu. */
+TEST(bothMenusHaveTheirOwnButtons) {
+    test::start();
+    test::frame();
+    CHECK(test::game.message.find("co-op") != std::string::npos);
+    CHECK_EQUAL(test::frame(test::openAllCombo), test::openAllCombo); /* the game sees neither of them */
+    test::frame();
+    CHECK(test::shows(">Vehicles<"));
+    CHECK(test::shows(">Weapons<"));
+    test::press(test::openAllCombo);
+    CHECK_EQUAL(test::frame(test::openCombo), test::openCombo);
+    test::frame();
+    CHECK(test::shows(">Online<"));
+    CHECK(!test::shows(">Vehicles<"));
+    test::press(buttons::circle);
+    CHECK(!test::shows(">Online<"));
 }

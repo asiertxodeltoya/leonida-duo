@@ -113,14 +113,14 @@ static_assert(sizeof(OwnVehicle) == 752, "tools/coop_friend.py has the same");
 static_assert(sizeof(GuestMessage) == 928, "tools/coop_friend.py has the same");
 
 /* Where the front and the right side of something point. */
-struct Turn {
+struct StreetTurn {
     ol::Vec3 forward;
     ol::Vec3 right;
 };
 
 /* To about a third of a degree. */
-uint32_t packTurn(const Turn &turn);
-Turn unpackTurn(uint32_t packed);
+uint32_t packTurn(const StreetTurn &turn);
+StreetTurn unpackTurn(uint32_t packed);
 
 int16_t packLength(float metres);
 float unpackLength(int16_t packed);

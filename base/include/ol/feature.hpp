@@ -40,6 +40,10 @@ struct MenuDefinition {
     List<const Feature *const> features;
 
     void (*prepare)() = nullptr; /* once, before anything looks at the pages: for pages that are put together first */
+
+    /* A page behind a row of the first one, or none. The usual buttons open this one, as if it were a menu of its own, and
+     * others open the whole menu: see Config::openAll. */
+    const Page *ownPage = nullptr;
 };
 
 /* Provided by menu/main.cpp. */

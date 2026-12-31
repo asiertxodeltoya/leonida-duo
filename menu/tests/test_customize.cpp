@@ -1,0 +1,337 @@
+#include "check.hpp"
+#include "fake_car.hpp"
+#include "fake_entities.hpp"
+#include "fake_keyboard.hpp"
+#include "recorded.hpp"
+#include "rows.hpp"
+
+#include "common/natural_order.hpp"
+#include "ol/ol.hpp"
+
+#include <cstring>
+#include <vector>
+
+/* The Customize pages, with a car that has a few parts. */
+
+using namespace ol;
+
+namespace {
+
+using Vehicles = test::FakeEntities<1>;
+using LastVehicle = test::Recorded<natives::lastVehicle>;
+using Add = test::Recorded<natives::vehiclePartAdd>;
+using Remove = test::Recorded<natives::vehiclePartRemove>;
+
+constexpr size_t kindField = 0x30;
+constexpr size_t idField = 0x9c;
+constexpr size_t archetypeField = 0x20;
+constexpr size_t modelField = 0x60;
+constexpr size_t lookParts = 0x304;
+
+struct PartData {
+    uint8_t unknown[0xc];
+    PartSlot slot;
+    uint32_t item;
+    uint8_t unknown2[0x2c] = {};
+    uint64_t kinds = 0;
+};
+
+struct Asset {
+    uint8_t unknown1[0x10];
+    const void *data;
+    uint8_t unknown2;
+    uint8_t isLoaded;
+    uint8_t unknown3[2];
+    uint32_t id;
+};
+
+struct Table {
+    uint8_t unknown[0x14];
+    uint32_t count;
+    const uint32_t *places;
+};
+
+enum PartId : uint32_t {
+    Engine1 = 10,
+    Engine2 = 20,
+    OnlyEngine = 30,
+    Wing = 40,
+    Frame = 50,
+    Tint = 55,
+    OtherFrame = 60,
+    Size = 70,
+    Shade = 80
+};
+
+/* The car wears the first ones. */
+constexpr PartData data[] = {
+    {.unknown = {}, .slot = PartSlot::Engine, .item = 0},      {.unknown = {}, .slot = PartSlot::Engine, .item = 0},
+    {.unknown = {}, .slot = PartSlot::BoatEngine, .item = 0},  {.unknown = {}, .slot = PartSlot::Spoiler, .item = 0},
+    {.unknown = {}, .slot = PartSlot::PlateFrame, .item = 0},  {.unknown = {}, .slot = PartSlot::WindowTint, .item = 0},
+    {.unknown = {}, .slot = PartSlot::PlateFrame, .item = 0},  {.unknown = {}, .slot = PartSlot::RimSize, .item = 0},
+    {.unknown = {}, .slot = PartSlot::WindowShade, .item = 0},
+};
+constexpr uint32_t ids[] = {Engine1, Engine2, OnlyEngine, Wing, Frame, Tint, OtherFrame, Size, Shade};
+constexpr int32_t parts = count(ids);
+constexpr uint32_t wornParts = 6;
+
+Asset assets[parts];
+uint32_t places[parts];
+const Table partTable = {.unknown = {}, .count = parts, .places = places};
+const Table noVariants = {.unknown = {}, .count = 0, .places = places};
+const Table *partsPointer = &partTable;
+const Table *variantsPointer = &noVariants;
+auto assetMemory = reinterpret_cast<uintptr_t>(assets);
+
+constexpr uint64_t model = 7;
+alignas(8) uint8_t archetype[modelField + sizeof model];
+constexpr size_t plateText = 0x508;
+alignas(8) uint8_t look[plateText + 0x10];
+const Asset *worn[parts];
+
+void wearFirst(uint32_t count) {
+    std::memcpy(look + lookParts, &count, sizeof count);
+}
+
+void openCustomize(bool withCar = true) {
+    test::start();
+    LastVehicle::use();
+    Add::use();
+    Remove::use();
+    Vehicles::use(EntityKind::Vehicle);
+    test::put(values::entityKind, kindField);
+    test::put(values::entityId, idField);
+    test::put(values::lookParts, lookParts);
+    test::put(values::entityArchetype, archetypeField);
+    test::put(values::archetypeModel, modelField);
+    test::put(addresses::vehicleParts, &partsPointer);
+    test::put(addresses::vehicleVariants, &variantsPointer);
+    test::put(addresses::assetMemory, &assetMemory);
+    test::put(addresses::vehicleLook, +[](uint32_t /*number*/) { return reinterpret_cast<uintptr_t>(look); });
+    test::putRest(needs<vehicleNeeds, Vehicle::partNeeds>);
+    for (int32_t i = 0; i < parts; i++) {
+        assets[i] = {.unknown1 = {}, .data = &data[i], .unknown2 = 0, .isLoaded = 1, .unknown3 = {}, .id = ids[i]};
+        places[i] = static_cast<uint32_t>(static_cast<size_t>(i) * sizeof(Asset));
+        worn[i] = &assets[i];
+    }
+    const void *list = static_cast<const void *>(worn);
+    wearFirst(wornParts);
+    std::memcpy(look + lookParts + 4, &list, sizeof list);
+    if (withCar) {
+        Vehicles::set(0, kindField, EntityKind::Vehicle);
+        Vehicles::set(0, idField, 3U);
+        std::memcpy(archetype + modelField, &model, sizeof model);
+        Vehicles::set(0, archetypeField, static_cast<const uint8_t *>(archetype));
+        LastVehicle::result = Vehicles::handle(0).lo;
+    }
+    test::openMenu();
+    rows::choose("Vehicles");
+    rows::choose("Parts");
+}
+
+} // namespace
+
+TEST(asksForAVehicleFirst) {
+    openCustomize(false);
+    CHECK(test::shows("Get in a vehicle first"));
+}
+
+TEST(showsOnlyWhatTheVehicleHas) {
+    openCustomize();
+    CHECK(test::shows("Performance"));
+    CHECK(test::shows("Bodywork"));
+    CHECK(test::shows("License plate"));
+    CHECK(!test::shows("Interior"));
+
+    rows::choose("Performance");
+    CHECK(test::shows("Engine"));
+    CHECK(!test::shows("Transmission"));
+    CHECK(!test::shows("Boat engine")); /* there is nothing to choose */
+}
+
+TEST(changesAPartInPlace) {
+    openCustomize();
+    rows::choose("Performance");
+    rows::select("Engine");
+    CHECK(test::shows("Engine 1"));
+    test::press(buttons::padRight);
+    CHECK_EQUAL(Remove::args[2].u, Engine1);
+    CHECK_EQUAL(Add::args[2].u, Engine2);
+    test::press(buttons::padRight); /* from the last one to none */
+    CHECK_EQUAL(Remove::count, 2);
+    CHECK_EQUAL(Add::count, 1);
+}
+
+TEST(showsWhatTheGameTookOff) {
+    openCustomize();
+    rows::choose("Lights & windows");
+    CHECK(test::shows("Window tint 1"));
+    rows::select("Window shade");
+    wearFirst(wornParts - 1); /* the game takes the tint off for a shade */
+    test::press(buttons::padRight);
+    CHECK_EQUAL(Add::args[2].u, Shade);
+    CHECK(test::shows("Window shade 1"));
+    CHECK(!test::shows("Window tint 1"));
+}
+
+TEST(hasASliderForSizes) {
+    openCustomize();
+    rows::choose("Wheels");
+    rows::select("Rim size");
+    test::press(buttons::padLeft); /* there is nothing below none */
+    CHECK_EQUAL(Add::count, 0);
+    test::press(buttons::padRight);
+    CHECK_EQUAL(Add::args[2].u, Size);
+}
+
+TEST(showsThePartOfASlotOnItsRow) {
+    openCustomize();
+    rows::choose("Bodywork");
+    CHECK(test::shows(">Spoiler 1<"));
+    wearFirst(0);
+    test::frame();
+    CHECK(!test::shows(">Spoiler 1<"));
+    CHECK(test::shows(">None<"));
+}
+
+TEST(givesBackTheStandardPart) {
+    test::start();
+    FakeCar::use({{.id = 10, .slot = PartSlot::BrakeDiscs}, {.id = 20, .slot = PartSlot::BrakeDiscs}}, {10});
+    test::putRest(needs<vehicleNeeds, Vehicle::partNeeds>);
+    test::openMenu();
+    rows::choose("Vehicles");
+    rows::choose("Parts");
+    rows::choose("Parts of all vehicles");
+    rows::choose("Wheels");
+    CHECK(rows::select("Brake discs"));
+    test::frame();
+    CHECK(test::shows(">Standard<"));
+    rows::choose("Brake discs");
+    rows::choose("Brake discs 2");
+    CHECK(FakeCar::wears(20) && !FakeCar::wears(10));
+    rows::choose("Standard");
+    CHECK(FakeCar::wears(10) && !FakeCar::wears(20));
+    test::press(buttons::circle);
+    test::press(buttons::circle);
+    rows::choose("Parts of all vehicles");
+}
+
+TEST(offersTheOnlyTyres) {
+    test::start();
+    constexpr auto tread = PartSlot{0x40665bb5};
+    FakeCar::use({{.id = 10, .slot = PartSlot::TyreShape},
+                  {.id = 20, .slot = PartSlot::Tyres},
+                  {.id = 30, .slot = tread},
+                  {.id = 40, .slot = tread}},
+                 {10, 30});
+    test::putRest(needs<vehicleNeeds, Vehicle::partNeeds>);
+    test::openMenu();
+    rows::choose("Vehicles");
+    rows::choose("Parts");
+    rows::choose("Parts of all vehicles");
+    rows::choose("Wheels");
+    CHECK(rows::select("Tyres"));
+    test::frame();
+    CHECK(test::shows(">Standard<"));
+    rows::choose("Tyres");
+    rows::choose("Tyres 1");
+    CHECK(FakeCar::wears(20) && FakeCar::wears(10));
+    Player::current().vehicle().fit(partOf(40)); /* the game does so for new tyres */
+    rows::choose("Standard");
+    CHECK(FakeCar::wears(30) && !FakeCar::wears(40));
+    test::press(buttons::circle);
+    test::press(buttons::circle);
+    rows::choose("Parts of all vehicles");
+}
+
+TEST(takesAPartOffTheVehicle) {
+    openCustomize();
+    rows::choose("Bodywork");
+    rows::choose("Spoiler (1)");
+    rows::choose("None");
+    CHECK_EQUAL(Remove::args[2].u, Wing);
+    CHECK_EQUAL(Add::count, 0);
+}
+
+TEST(canOfferThePartsOfAllVehicles) {
+    openCustomize();
+    rows::choose("Parts of all vehicles");
+    CHECK(test::shows("Interior"));
+    rows::choose("Performance");
+    CHECK(test::shows("Transmission"));
+    test::press(buttons::circle);
+    rows::choose("Parts of all vehicles");
+    CHECK(!test::shows("Interior"));
+}
+
+TEST(savesTheCarWithItsPartsAndPlate) {
+    openCustomize();
+    std::memcpy(look + plateText, "CC9  91A", 8);
+    test::press(buttons::circle);
+    rows::choose("Personal vehicles");
+    rows::choose("Saved vehicles");
+    CHECK(test::shows(">1/1<"));
+    rows::choose("Save the vehicle I have now");
+    CHECK(test::game.message.starts_with("Saved: "));
+    test::press(test::openAllCombo);
+    CHECK(test::game.saved.find("garage0=000007000000" /* the model */
+                                "00000a00000k00000u00000E00000O00000T\n") != std::string::npos);
+    CHECK(test::game.saved.find("garage1=\n") != std::string::npos);
+    CHECK(test::game.saved.find("garage_plate0=CC9  91A\n") != std::string::npos);
+    CHECK(test::game.saved.find("garage_plate1=\n") != std::string::npos);
+}
+
+TEST(namesASavedVehicle) {
+    openCustomize();
+    fake::Keyboard::use();
+    test::press(buttons::circle);
+    rows::choose("Personal vehicles");
+    rows::choose("Saved vehicles");
+    rows::choose("Save the vehicle I have now");
+    test::press(buttons::padUp);
+    const auto rename = [](const char *name) {
+        test::press(buttons::padRight);
+        test::press(buttons::padRight);
+        test::press(buttons::cross);
+        fake::Keyboard::confirm(name);
+    };
+    rename("Sunday car");
+    CHECK(test::shows(">Sunday car<"));
+    rename("");
+    CHECK(fake::Keyboard::start == u"Sunday car");
+    CHECK(!test::shows(">Sunday car<"));
+    rename("Caf\u00e9 racer");
+    test::press(test::openAllCombo);
+    CHECK(test::game.saved.find("garage_name0=Caf\u00e9 racer\n") != std::string::npos);
+}
+
+TEST(asksBeforeASavedVehicleIsLost) {
+    openCustomize();
+    test::press(buttons::circle);
+    rows::choose("Personal vehicles");
+    rows::choose("Saved vehicles");
+    rows::choose("Save the vehicle I have now");
+    rows::choose("Save the vehicle I have now");
+    CHECK(test::shows(">3/3<"));
+    test::press(buttons::padUp);
+    test::press(buttons::padLeft);
+    test::press(buttons::cross);
+    CHECK(test::shows(">Clear what is saved here?<"));
+    CHECK(test::shows(" is gone for good.<"));
+    CHECK(test::choose("No"));
+    test::frame();
+    CHECK(test::shows(">2/3<"));
+    CHECK(test::shows(">Clear<")); /* it still has what was chosen for it */
+    test::press(buttons::cross);
+    CHECK(test::choose("Yes"));
+    test::frame();
+    CHECK(test::shows(">1/2<"));
+}
+
+TEST(sortsNumbersByTheirSize) {
+    CHECK(comesBefore("Stage 2", "Stage 10"));
+    CHECK(!comesBefore("Stage 10", "Stage 2"));
+    CHECK(comesBefore("Size", "Size 1"));
+    CHECK(comesBefore("Chrome", "Gold"));
+    CHECK(!comesBefore("Gold", "Gold"));
+}

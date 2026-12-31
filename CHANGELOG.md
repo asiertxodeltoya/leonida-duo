@@ -4,6 +4,36 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.9.0
+
+**What:** all of OpenLeonidaMenu 0.8.0 is in the same file.
+
+- **R3 + D-pad Left** opens the whole menu: vehicles, weapons, teleport, clothes, weather, missions and the rest.
+- **R3 + D-pad Right** opens the co-op menu at once, without "Co-op Menu" before "Online". Circle closes it.
+- The quick wheel of OpenLeonidaMenu has R3 + D-pad Down here, as it used the ones above.
+- Either pair of buttons closes the menu that is open. **Settings > Buttons** changes them.
+- Our own short pages "Misc", "Settings" and "About" gave way to theirs.
+
+**Why:** the two payloads cannot be in the game together, so whoever played with friends had to do without the other
+one.
+
+**How:** `menu/pages`, `common`, `tree`, `tests` and `languages` are from OpenLeonidaMenu, commit 7f29652 (MIT).
+Its addresses are joined with ours in `menu/offsets`. In the base, `MenuDefinition::ownPage` names a page that opens by
+itself, and `Navigation` treats it as a menu of its own. Three names of ours were also theirs, and are now
+`castOutfits`, `CastOutfit` and `StreetTurn`. No message changed.
+
+**Tests:** all of theirs run together with ours, and pass: 1125 of the menu, 722 of the base, 193 of the loader, 20 of
+the hidden parts, 50 of the tools, the examples of the docs and the number types. New: `aPageCanBeAMenuOfItsOwn` and
+`bothMenusHaveTheirOwnButtons`. The connection between simulated consoles works as before. All 297 natives were found
+in the game file at the same addresses.
+
+**Console:** not tried yet. Look first at whether both pairs of buttons open the right menu, whether the frame rate
+stays, and whether friends still connect and move as before.
+
+**Open:** friends do not see looks and clothes that were chosen in OpenLeonidaMenu, only those of the page "Online".
+Money that somebody gives themselves is split like any other. Vehicles that a guest makes are only seen while they
+drive them.
+
 ## 0.8.1
 
 **What:** the traffic and people of the host move more smoothly for a guest.

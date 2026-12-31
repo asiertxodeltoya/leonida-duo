@@ -13,6 +13,7 @@ struct WheelConditions {
     bool canShow = false; /* the game is on, and draws the HUD */
     bool isMenuOpen = false;
     uint32_t openCombo = 0;  /* of the menu, which goes first */
+    uint32_t openAll = 0;    /* the same, when there are two */
     uint32_t hotkeyHold = 0; /* what a hotkey is held with. While it is, neither the wheel nor the menu opens. */
     uint32_t claimed = 0;    /* the buttons that a feature uses together with R3 */
 };

@@ -531,7 +531,7 @@ int32_t onFoot() {
 } // namespace
 
 TEST(aTurnSurvivesTheWay) {
-    const Turn turns[] = {
+    const StreetTurn turns[] = {
         {.forward = {.y = 1.0F}, .right = {.x = 1.0F}},
         {.forward = {.x = 1.0F}, .right = {.y = -1.0F}},
         {.forward = {.x = -0.6F, .y = -0.8F}, .right = {.x = -0.8F, .y = 0.6F}},
@@ -540,8 +540,8 @@ TEST(aTurnSurvivesTheWay) {
         {.forward = {.y = 1.0F}, .right = {.x = -1.0F}},                      /* on its roof */
         {.forward = {.x = 0.48F, .y = 0.64F, .z = -0.6F}, .right = {.x = 0.8F, .y = -0.6F}},
     };
-    for (const Turn &turn : turns) {
-        const Turn there = unpackTurn(packTurn(turn));
+    for (const StreetTurn &turn : turns) {
+        const StreetTurn there = unpackTurn(packTurn(turn));
         CHECK(isAbout(there.forward, turn.forward));
         CHECK(isAbout(there.right, turn.right));
     }
@@ -1330,7 +1330,7 @@ void playOnline(const char *how, int32_t own) {
     box().status = static_cast<uint32_t>(LinkStatus::Connected);
     box().own = static_cast<uint32_t>(own);
     box().players = 0b11;
-    test::press(test::openCombo); /* the menu goes */
+    test::press(test::openAllCombo); /* the menu goes */
 }
 
 template <typename T> T said() {

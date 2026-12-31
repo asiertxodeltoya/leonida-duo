@@ -9,6 +9,8 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Vehicles together: ride along, change the driver, see the one of a guest with its paint | A | `garage`, `passenger` | riding with a friend works on a console with 0.7.0; changing the driver is not tried yet |
 | Money and police together | A | `loot`, `chase` | played on two consoles with 0.7.2, see below |
 | Friends and one waypoint on the map | A | `marks` | in 0.8.0, not tried on a console yet |
+| All of OpenLeonidaMenu, with buttons of its own | A | not there: `menu/tree`, `menu/common`, `base/core` | in 0.9.0, not tried on a console yet |
+| Its changes of looks and clothes, shown to friends | | `disguise`, `peer` | free |
 | Parked vehicles of the host | | `shepherd`, `crowd` | free: they are different ones on each console |
 | Weapons: aiming, and shots that are seen (`arms` already puts the right one in their hands) | | `arms` | free |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |

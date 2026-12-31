@@ -92,7 +92,7 @@ constexpr Setting settings[] = {
 constexpr Item items[] = {
     Submenu("Online", onlinePage)
         .icon(icons::screen)
-        .about("Up to four consoles. Each plays their own game with their own camera, at home or over the internet"),
+        .about("Up to four consoles, each with its own game and camera, at home or over the internet"),
     Section("One console, two controllers"),
     Toggle("Second player", isOn)
         .icon(icons::people)

@@ -1,8 +1,12 @@
 #include "check.hpp"
 #include "fake_gfx.hpp"
 #include "game.hpp"
+#include "recorded.hpp"
+#include "rows.hpp"
 
 #include "ol/ol.hpp"
+
+#include <bit>
 
 using namespace ol;
 
@@ -84,4 +88,62 @@ TEST(aPauseIsNotASlowFrame) {
     CHECK(test::shows(">60</font>"));
     framesOf(33'333, 40);
     CHECK(test::shows(">30</font>"));
+}
+
+TEST(showsTheFanSpeed) {
+    test::start("fan_speed=1");
+    test::frame();
+    CHECK(test::shows("#B4B4B4\">--</font>"));
+    test::game.fanSpeed = 33;
+    test::frames(61);
+    CHECK(test::shows("#5CE07A\">33 %</font>"));
+    test::game.fanSpeed = 90;
+    test::frames(61);
+    CHECK(test::shows("#FF4B4B\">90 %</font>"));
+}
+
+TEST(showsTheTemperatures) {
+    test::start("cpu_temperature=1\ngpu_temperature=1");
+    test::game.cpuTemperature = 60;
+    test::game.chipTemperature = 0;
+    test::frames(61);
+    CHECK(test::shows("#5CE07A\">60 \u00b0C</font>"));
+    CHECK(test::shows("#B4B4B4\">--</font>"));
+    test::openMenu();
+    CHECK(rows::choose("Screen & sound"));
+    CHECK(rows::choose("Numbers on the screen"));
+    CHECK(rows::choose("Temperature unit"));
+    test::game.cpuTemperature = 95;
+    test::frames(61);
+    CHECK(test::shows("#FF4B4B\">203 \u00b0F</font>"));
+}
+
+TEST(showsWhatThePoliceDo) {
+    using Level = test::Recorded<natives::wantedLevel>;
+    using Case = test::Recorded<menu::natives::policeCaseState>;
+    using Hidden = test::Recorded<menu::natives::policeHiddenTime>;
+    enum CaseState : uint8_t { unseen, seen, searching };
+    test::start("police_status=1");
+    Level::use();
+    Case::use();
+    Hidden::use();
+    Level::result = 0;
+    Hidden::result = 0;
+    test::frame();
+    CHECK(test::shows("#5CE07A\">Calm</font>"));
+
+    Level::result = 1;
+    Case::result = unseen;
+    test::frame();
+    CHECK(test::shows("#FFC83C\">1 star, on their way</font>"));
+
+    Case::result = seen;
+    test::frame();
+    CHECK(test::shows("#FF4B4B\">1 star, chasing you</font>"));
+
+    Level::result = 3;
+    Case::result = searching;
+    Hidden::result = std::bit_cast<uint32_t>(12.7F);
+    test::frame();
+    CHECK(test::shows("#FFC83C\">3 stars, searching for you, 12 s</font>"));
 }

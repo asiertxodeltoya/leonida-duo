@@ -36,6 +36,11 @@ The payload is one file, `leonida-duo.elf`. It has two parts:
 - **The menu** (`menu/`, on top of `base/core`) runs inside the game, once in each frame. It calls the game's own
   functions, the *natives*. All of the co-op is in `menu/pages/coop/`.
 
+The rest of `menu/` is the menu of OpenLeonidaMenu 0.8.0, as it is there: `pages/` without `coop`, `common/`, `tree/`,
+and most of `tests/`. It opens with R3 + D-pad Left, and ours with R3 + D-pad Right: see `MenuDefinition::ownPage`.
+Leave those files alone where you can, so that a newer version can take their place. Their tests find rows with
+`rows::choose()`, wherever they stand.
+
 `base/` is OpenLeonidaMenu and its API. Change it only when there is no other way, as that makes updates from there
 hard.
 
@@ -107,7 +112,7 @@ on.
 to say that all natives were found, such as `natives 143/143`. The co-op writes lines with `[coop]`, `[street]`,
 `[cars]`, `[loot]` and `[police]`. Add such a line for each new thing that happens rarely, never for each frame.
 
-**Alone, with a pretend friend.** Your user opens **R3 + D-pad Right > Co-op Menu > Online > Be the host**, and the
+**Alone, with a pretend friend.** Your user opens **R3 + D-pad Right > Online > Be the host**, and the
 computer joins. The version in `menu/VERSION` has to be the one on the console.
 
 ```sh

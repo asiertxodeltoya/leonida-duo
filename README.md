@@ -15,7 +15,7 @@ own game and camera, or two on one console with two controllers.
 
 All need the same version of the game and of this mod.
 
-1. The host opens the menu with **R3 + D-pad Right**, then **Co-op Menu > Online > Be the host**, and tells their
+1. The host opens the menu with **R3 + D-pad Right**, then **Online > Be the host**, and tells their
    friends the address of the console and the code.
 2. Each friend types both on the same page and chooses **Join the host**.
 3. **Go to a friend** brings you to one of them, and to the next one each time.
@@ -49,7 +49,7 @@ the mod makes the missing one. Both share one screen.
 
 1. Sign in a second user on the console and give them a controller.
 2. Send `build/leonida-duo.elf` to the console and load the story.
-3. Open the menu with **R3 + D-pad Right**, then **Co-op Menu > Second player**.
+3. Open the menu with **R3 + D-pad Right**, then **Second player**.
 
 | Second controller | |
 |---|---|
@@ -60,7 +60,18 @@ the mod makes the missing one. Both share one screen.
 
 **Swap characters** gives the protagonist to the second player, and the other one to you.
 
-OpenLeonidaMenu and this mod cannot be in the game together. Sending this one takes the place of OpenLeonidaMenu, which
+## All of OpenLeonidaMenu
+
+**R3 + D-pad Left** opens the whole menu of OpenLeonidaMenu 0.8.0: vehicles, weapons, teleport, clothes, weather, missions
+and the rest. Its quick wheel is on **R3 + D-pad Down** here. Its settings are its own, in `/data/leonida-duo`.
+
+While you play together, what it does to you and to your vehicles works as always, but not all of it reaches the others:
+
+- Money that you give yourself is split with friends who are near, as **Share the money** cannot tell where it is from.
+- Choose whom you play in **Online**. The other ways to be somebody else or to dress are not shown to friends.
+- Only the host changes the traffic, the people and the time for all.
+
+OpenLeonidaMenu itself and this mod cannot be in the game together. Sending this one takes the place of OpenLeonidaMenu, which
 stays out until the game is restarted without this mod. Radio 305 can stay: then this menu makes no sounds of its own.
 
 ## Build

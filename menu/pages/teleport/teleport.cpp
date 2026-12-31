@@ -1,0 +1,118 @@
+#include "teleport/teleport.hpp"
+
+#include "common/game_marks.hpp"
+#include "teleport/locations.hpp"
+
+using namespace ol;
+
+namespace {
+
+bool automatic;
+Vec3 lastWaypoint; /* the one the automatic teleport went to */
+
+void toWaypoint() {
+    Vec3 waypoint;
+    if (findWaypoint(waypoint)) {
+        Player::teleport(waypoint, Arrival::Ground);
+    } else {
+        showProblem("Set a waypoint on the map first.");
+    }
+}
+
+void followWaypoint() {
+    if (!automatic || Player::isTeleporting()) {
+        return;
+    }
+    Vec3 waypoint;
+    findWaypoint(waypoint);
+    const bool isNew = waypoint.distanceSquared(lastWaypoint) > 0.0F;
+    lastWaypoint = waypoint;
+    if (isNew && waypoint.lengthSquared() > 0.0F) {
+        Player::teleport(waypoint, Arrival::Ground);
+    }
+}
+
+/* The nearest objective, unless the game leads the player to one of the others. Without any, it is the mark that the
+ * game leads to, such as that of the next mission. */
+GameMark findObjective() {
+    const GameMarks marks;
+    const GameMark followed = marks.followed();
+    if (followed.style == markStyles::objective) {
+        return followed;
+    }
+    const Vec3 center = Player::current().position();
+    GameMark nearest;
+    for (const GameMark &mark : marks) {
+        if (mark.style == markStyles::objective &&
+            (!nearest || center.distanceSquared(mark.position) < center.distanceSquared(nearest.position))) {
+            nearest = mark;
+        }
+    }
+    if (nearest) {
+        return nearest;
+    }
+    return followed.style != markStyles::waypoint ? followed : GameMark{};
+}
+
+void toObjective() {
+    if (const GameMark objective = findObjective()) {
+        teleportToMark(objective.position);
+    } else {
+        showProblem("There is no objective on the map.");
+    }
+}
+
+void goBack() {
+    if (!Player::isTeleporting() && !Player::teleportBack()) {
+        showProblem("You have not teleported yet.");
+    }
+}
+
+constexpr Setting settings[] = {
+    {"auto_teleport", automatic, false},
+};
+
+constexpr const OffsetId *waypointNeeds = needs<Player::teleportNeeds, menu::addresses::waypoint>;
+
+constexpr Item teleportItems[] = {
+    Action("Teleport to waypoint", toWaypoint)
+        .needs(waypointNeeds)
+        .about("Set a waypoint on the map first; your vehicle comes with you"),
+    Action("Teleport to objective", toObjective)
+        .needs(needs<Player::teleportNeeds, menu::addresses::mapMarks, menu::addresses::mapMarkFollowed>)
+        .about("Where the mission wants you, or the start of the next one"),
+    Action("Teleport back", goBack)
+        .needs(needs<Player::teleportNeeds>)
+        .about("To where you were before the last teleport; again takes you forth"),
+};
+
+constexpr Item autoTeleportItems[] = {
+    Toggle("Auto teleport to waypoint", automatic).needs(waypointNeeds).about("Takes you there as soon as you set one"),
+};
+
+} // namespace
+
+bool findWaypoint(Vec3 &out) {
+    out = {};
+    const uintptr_t waypoint = memory::readPointer(menu::addresses::waypoint.get());
+    if (!waypoint || memory::read<uint8_t>(waypoint + menu::values::waypointHidden.get()) != 0) {
+        return false;
+    }
+    const uintptr_t position = waypoint + menu::values::waypointPosition.get();
+    out.x = memory::read<float>(position);
+    out.y = memory::read<float>(position + sizeof(float));
+    return out.x != 0.0F || out.y != 0.0F;
+}
+
+bool teleportToMark(const Vec3 &position) {
+    constexpr float middle = 1.0F; /* of the player, above the ground */
+    if (position.z <= 0.0F) {
+        return Player::teleport(position, Arrival::Ground);
+    }
+    return Player::teleport(position + Vec3{.z = middle}, Arrival::Nearby);
+}
+
+const Feature teleportFeature = {.settings = settings, .frame = followWaypoint};
+
+const Rows teleportRows = teleportItems;
+const Rows autoTeleportRows = autoTeleportItems;

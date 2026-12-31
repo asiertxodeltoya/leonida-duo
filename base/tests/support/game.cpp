@@ -6,6 +6,7 @@
 #include "core/notice.hpp"
 #include "core/play.hpp"
 #include "core/view.hpp"
+#include "ol/feature.hpp"
 #include "ol/game.hpp"
 
 #include <algorithm>
@@ -190,7 +191,7 @@ void press(uint32_t buttons) {
 
 void openMenu() {
     frame();
-    press(openCombo);
+    press(ol::menuDefinition.ownPage ? openAllCombo : openCombo);
 }
 
 bool select(const char *label) {

@@ -1,0 +1,16 @@
+#pragma once
+
+#include "ol/ol.hpp"
+
+/* The part of the Extras page that adds something to the vehicle. */
+namespace gadgets {
+
+extern bool hydraulics;
+
+extern bool autoDrive;
+void changeAutoDrive();
+
+/* Call every frame. */
+void update();
+
+} // namespace gadgets

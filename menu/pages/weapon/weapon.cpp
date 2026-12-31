@@ -1,0 +1,86 @@
+#include "weapon/weapon.hpp"
+
+#include "weapon/crosshair.hpp"
+
+using namespace ol;
+
+namespace {
+
+bool infiniteAmmo;
+bool noReload;
+
+/* How many guns fit, small ones and large ones. */
+void applyCarryAll(const Entity &entity, bool on) {
+    constexpr uint32_t many = 64;
+    static uint32_t normal[2];
+    const InventoryData *all = entity.asPerson().inventory().data();
+    if (!all) {
+        return;
+    }
+    uintptr_t limit = reinterpret_cast<uintptr_t>(all) + menu::values::carryLimits.get();
+    for (uint32_t &own : normal) {
+        const auto now = memory::read<uint32_t>(limit);
+        if (on && now != many) {
+            own = now;
+            memory::write<uint32_t>(limit, many);
+        } else if (!on && own != 0) {
+            memory::write<uint32_t>(limit, own);
+        }
+        limit += sizeof(uint32_t);
+    }
+}
+
+EntitySwitch switches[] = {
+    {infiniteAmmo, [](const Entity &player, bool on) { menu::natives::pedInfiniteAmmo.call(player, on); }},
+    {noReload, [](const Entity &player, bool on) { menu::natives::pedInfiniteClip.call(player, on); }},
+    {carryAllGuns, applyCarryAll},
+};
+
+void frame() {
+    const Player player = Player::current();
+    for (EntitySwitch &each : switches) {
+        each.update(player);
+    }
+}
+
+const Setting settings[] = {
+    {"infinite_ammo", infiniteAmmo, false},
+    {"no_reload", noReload, false},
+    {"carry_every_gun", carryAllGuns, false},
+};
+
+constexpr Item ammoItems[] = {
+    Toggle("Infinite ammo", infiniteAmmo)
+        .needs(needs<menu::natives::pedInfiniteAmmo>)
+        .about("Your ammo never gets less, but you still have to reload"),
+    Toggle("No reload", noReload).needs(needs<menu::natives::pedInfiniteClip>).about("The magazine never gets empty"),
+    Action("Max ammo", fillHeldGun)
+        .needs(needs<ammoNeeds>)
+        .about("Fills the ammo and the magazine of the weapon in your hand"),
+    Action("Refill the magazine", refillClip)
+        .foundBy("clip ammo")
+        .needs(needs<ammoNeeds>)
+        .about("Loads the gun in your hand without using your ammo"),
+};
+
+constexpr Item crosshairItems[] = {
+    Choice("Crosshair style", crosshair, crosshairNames)
+        .needs(needs<crosshairNeeds>)
+        .about("For the weapon in your hand; Game's own gives back the normal one"),
+};
+
+} // namespace
+
+bool isPlayerShooting() {
+    return (menu::natives::pedShooting.call<uint32_t>(Player::current()) & 1U) != 0;
+}
+
+Vec3 muzzle() {
+    constexpr Vec3 shoulder = {.z = 0.5F}; /* above the middle of the player */
+    return Player::current().position() + cameraForward().horizontal() + shoulder;
+}
+
+const Feature weaponFeature = {.settings = settings, .frame = frame};
+
+const Rows ammoRows = ammoItems;
+const Rows crosshairRows = crosshairItems;
