@@ -1,10 +1,17 @@
 #include "coop/passenger.hpp"
 
+#include "coop/companion.hpp"
+
 using namespace ol;
 
 namespace {
 
 constexpr float reach = 6.0F; /* metres to the middle of the vehicle */
+
+/* On that side, the game would send them through the door of the driver and throw the friend out on the way. */
+bool isAtTheDriver(const Vehicle &vehicle) {
+    return (Player::current().position() - vehicle.position()).dot(vehicle.right()) < 0.0F;
+}
 
 } // namespace
 
@@ -54,6 +61,7 @@ void Passenger::stay(List<const Lift> lifts) {
         if (!lift.vehicle || lift.vehicle != vehicle) {
             continue;
         }
+        ridden_ = vehicle;
         hideButtons(buttons::padLeft);
         if (untilSeat_ > 0.0F) {
             return;
@@ -70,20 +78,54 @@ void Passenger::stay(List<const Lift> lifts) {
     }
 }
 
+/* The game does that when the vehicle jerks, as it follows the one on another console. */
+bool Passenger::isThrownOut(List<const Lift> lifts) const {
+    constexpr float getsOut = 4.0F; /* seconds from the button until they are out */
+    constexpr float tries = 1.0F;   /* seconds */
+    constexpr float moves = 5.0F;   /* metres per second: from one that stands, the police may have taken them */
+    constexpr float tooFar = 25.0F; /* metres */
+    if (!ridden_ || riddenSeat_ == seats::driver || sinceButton_ < getsOut || sinceOut_ > tries || ridden_.speed() < moves ||
+        Player::current().distanceTo(ridden_) > tooFar || isInCutscene()) {
+        return false;
+    }
+    for (const Lift &lift : lifts) {
+        if (lift.vehicle == ridden_) {
+            return ridden_.isSeatFree(riddenSeat_);
+        }
+    }
+    return false;
+}
+
 void Passenger::update(List<const Lift> lifts) {
     constexpr int32_t noLimit = -1;
     constexpr float run = 2.0F;
+    constexpr float stands = 1.0F; /* metres per second */
     const Player player = Player::current();
     if (!player || !player.isAlive() || Player::isTeleporting()) {
         vehicle_ = {};
+        ridden_ = {};
         return;
     }
-    if (player.vehicle()) {
+    if (const Vehicle riding = player.vehicle(); riding) {
         vehicle_ = {};
         wasInside_ = true;
+        sinceOut_ = 0.0F;
+        sinceButton_ = padInput().isPressed(buttons::triangle) ? 0.0F : sinceButton_ + frameSeconds();
+        riddenSeat_ = menu::natives::pedSeat.call<int32_t>(player);
+        ridden_ = {};
         stay(lifts);
         return;
     }
+    if (isThrownOut(lifts)) {
+        if (sinceOut_ == 0.0F) {
+            log("[cars] thrown out of the vehicle of a friend, so back in");
+        }
+        sinceOut_ += frameSeconds();
+        player.enter(ridden_, riddenSeat_);
+        return;
+    }
+    sinceButton_ = 1000.0F;
+    ridden_ = {};
     if (wasInside_) {
         wasInside_ = false;
         untilSeat_ = 0.0F;
@@ -117,6 +159,11 @@ void Passenger::update(List<const Lift> lifts) {
     }
     if (seat == seats::driver) {
         showHelp("There is no free seat.");
+        return;
+    }
+    if (isAtTheDriver(nearest->vehicle) || nearest->vehicle.speed() > stands) {
+        player.enter(nearest->vehicle, seat);
+        log("[cars] sits down with a friend at once");
         return;
     }
     vehicle_ = nearest->vehicle;

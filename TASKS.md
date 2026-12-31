@@ -33,4 +33,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Money from a friend counted twice | 0.7.2 | A, see 0.8.0 |
 | The cars of the host move in jerks for a guest | 0.7.2 | jorcer05, see 0.8.1 |
 | The cars of friends and of the host still shake a little | 0.8.1 | jorcer05, on the branch `steady-cars` |
-| It is not always noticed that somebody sits in a car when another one gets in | 0.8.1 | nobody yet, the cause is not known |
+| Getting in pushes the driver away, and passengers fall out of moving cars | 0.8.1 | jorcer05, on the branch `steady-cars` |
+| A friend vanishes now and then, and is made again and again | 0.7.2 | nobody yet, the log of the next version tells more |

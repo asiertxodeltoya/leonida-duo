@@ -6,7 +6,13 @@ a computer. "Console" means a real PS5: say whether a real friend was there or `
 
 ## Next, on the branch `steady-cars`
 
-**What:** the vehicles of friends and of the host do not speed up and slow down with each message any more.
+**What:**
+
+- The vehicles of friends and of the host do not speed up and slow down with each message any more.
+- Whoever gets in from the side of the driver, or while the car moves, sits down at once and does not push the friend
+  out of the way.
+- A passenger who is thrown out of the moving car of a friend gets back in, unless they pressed Triangle.
+- The log tells why somebody who stands for a friend is made again.
 
 **Why:** two consoles played 0.8.1, and `tools/coop_friend.py` listened for two minutes from a computer while the host
 rode in the car of a guest. The messages come every 34 to 68 ms, so the place in them is now a bit ahead and now a bit
@@ -27,10 +33,18 @@ physics of the game. The change of speed per frame that is not the car's own:
 
 **Console:** this change is not tried yet. 0.8.1 starts on one, finds all 146 natives, and two real consoles played it.
 
-**Open:** getting into vehicles together goes wrong, says a player: it is not always noticed that somebody sits in a car
-when another one gets in. The cause is not known and nothing was changed for it. In the recording, the host got into the
-car of the guest once, and that went well. The host also left it twice while it was moving, at about 31 and 21 m/s. It
-is not known whether they pressed the button.
+**Getting in:** a guest drove a stolen car, and the host got in. The players saw the friend vanish, or the one who got in
+push the driver away to reach the seat beside them. `passenger` asked the game to walk to that seat, and from the side
+of the driver the way leads over theirs. The host also fell out of the moving car twice, at about 31 and 21 m/s, without
+touching a button. The game probably threw them out as the car jerked, but that is a guess: the recording does not say
+why. So `passenger` puts them back, for one second at most, and not when the car is slower than 5 m/s.
+
+**Tests of that:** `whoeverStandsAtTheDoorOfTheDriverSitsAtOnce` and `aPassengerWhoIsThrownOutGetsBackIn`. Both failed
+before the change.
+
+**Open:** why a friend vanishes is not known. The log of 0.8.1 has 16 lines "made somebody who plays along" in a row,
+and that of 0.7.2, before the game closed by itself, has 54. Look for the new lines with "plays along" in the log. A
+friend is also hidden while their car is still loading here.
 
 ## 0.8.1
 

@@ -1270,8 +1270,8 @@ TEST(theDriverStaysWhenThePlayerGetsIn) {
     startHost();
     connect(0);
     passenger.forget();
-    const int32_t slot = putCar(3.0F);
-    sit(putPerson(3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const int32_t slot = putCar(-3.0F);
+    sit(putPerson(-3.0F, 0.0F, ofMenu), slot, seats::driver);
     const Vehicle vehicle(handleOf(slot));
     passengerFrames({}, 3, buttons::triangle); /* nobody is there: it is the game's */
     CHECK_EQUAL(test::frame(buttons::triangle) & buttons::triangle, 0U);
@@ -1282,6 +1282,54 @@ TEST(theDriverStaysWhenThePlayerGetsIn) {
     CHECK_EQUAL(GetIn::count, 1);
     CHECK(GetIn::argument<Handle>(2) == vehicle.handle());
     CHECK_EQUAL(GetIn::args[5].i, seats::passenger);
+}
+
+/* From there, the game would send them through the door of the driver, and throw the friend out on the way. */
+TEST(whoeverStandsAtTheDoorOfTheDriverSitsAtOnce) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    IntoVehicle::use();
+    const int32_t slot = putCar(3.0F); /* the player is to the left of it */
+    sit(putPerson(3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const Vehicle vehicle(handleOf(slot));
+    passengerFrames(vehicle, 3);
+    passengerFrames(vehicle, 3, buttons::triangle);
+    CHECK_EQUAL(GetIn::count, 0);
+    CHECK_EQUAL(IntoVehicle::count, 1);
+    CHECK_EQUAL(IntoVehicle::args[4].i, seats::passenger);
+}
+
+/* The game throws a passenger out when the vehicle jerks, and nobody wants that. */
+TEST(aPassengerWhoIsThrownOutGetsBackIn) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    IntoVehicle::use();
+    const int32_t slot = putCar(-3.0F);
+    sit(putPerson(-3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const Vehicle vehicle(handleOf(slot));
+    things[slot].velocity = {.y = 25.0F};
+    playerRides = slot;
+    playerSeat = seats::passenger;
+    passengerFrames(vehicle, 60);
+    CHECK_EQUAL(IntoVehicle::count, 0);
+    playerRides = -1;
+    passengerFrames(vehicle, 1);
+    CHECK_EQUAL(IntoVehicle::count, 1);
+    CHECK_EQUAL(IntoVehicle::args[4].i, seats::passenger);
+    playerRides = slot;
+    passengerFrames(vehicle, 60);
+    passengerFrames(vehicle, 2, buttons::triangle); /* now they want to */
+    playerRides = -1;
+    passengerFrames(vehicle, 60);
+    CHECK_EQUAL(IntoVehicle::count, 1);
+    playerRides = slot; /* and nobody is put back into one that stands, such as by the police */
+    passengerFrames(vehicle, 60);
+    things[slot].velocity = {};
+    playerRides = -1;
+    passengerFrames(vehicle, 60);
+    CHECK_EQUAL(IntoVehicle::count, 1);
 }
 
 TEST(aPassengerDoesNotTakeTheWheelFromAFriend) {
@@ -1389,7 +1437,7 @@ int32_t whoSitsIn(const Vehicle &vehicle, int32_t seat) {
 TEST(theHostRidesWithAGuest) {
     playOnline("Be the host", 0);
     GuestMessage message = {};
-    message.player = alexAt(3.0F, PeerState::Riding);
+    message.player = alexAt(-3.0F, PeerState::Riding);
     message.vehicle = vehicleAt(0.0F, 1); /* from them on */
     constexpr uint16_t theirId = firstOwnVehicle + 1;
     message.ride = {.vehicle = theirId, .seat = seats::driver, .unused = 0};
@@ -1431,9 +1479,9 @@ TEST(theHostRidesWithAGuest) {
 TEST(aGuestRidesWithTheHost) {
     playOnline("Join the host", 1);
     HostMessage message = {};
-    message.player = alexAt(3.0F, PeerState::Riding);
+    message.player = alexAt(-3.0F, PeerState::Riding);
     const StreetLook looks[] = {lookOf(car, StreetLook::Vehicle)};
-    const StreetMove moves[] = {moveOf(car, 3.0F)};
+    const StreetMove moves[] = {moveOf(car, -3.0F)};
     message.street = streetWith(looks, moves);
     message.street.ride = {.vehicle = car, .seat = seats::driver, .unused = 0};
     const auto framesOf = [&](int32_t count, uint32_t held = 0) {
