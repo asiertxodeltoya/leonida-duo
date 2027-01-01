@@ -112,6 +112,7 @@ void Crowd::clearStreet(EntityKind kind) {
     constexpr int32_t mostPerFrame = 6;
     const Vec3 center = Player::current().position();
     int32_t left = mostPerFrame;
+    const bool areOwnInside = rooms_ == Rooms::Own || (rooms_ == Rooms::Together && !isSettled_);
     for (const uintptr_t object : EntityList(kind)) {
         if (left == 0) {
             return;
@@ -120,10 +121,11 @@ void Crowd::clearStreet(EntityKind kind) {
             continue;
         }
         const Entity entity = Entity::of(object);
-        const bool isWanted = entity.isStreetLife() &&
-                              (kind == EntityKind::Vehicle
-                                   ? isTraffic(entity)
-                                   : isPasserby(entity) && (areRoomsShared_ || !isInBuilding(objectPosition(object))));
+        const bool isWanted =
+            entity.isStreetLife() &&
+            (kind == EntityKind::Vehicle ? isTraffic(entity)
+                                         : isPasserby(entity) && idOf(Person(entity.handle())) == 0 &&
+                                               !(areOwnInside && isInBuilding(objectPosition(object))));
         if (isWanted && entity.remove()) {
             left--;
         }
@@ -144,7 +146,7 @@ void Crowd::lookForBuilding() {
     }
     untilLook_ = each;
     const Player player = Player::current();
-    if (areRoomsShared_ || player.vehicle()) {
+    if (rooms_ == Rooms::Theirs || player.vehicle()) {
         atBuildingFor_ = 0.0F;
         insideFor_ = 0.0F;
         return;
@@ -159,6 +161,150 @@ void Crowd::lookForBuilding() {
     }
     atBuildingFor_ = isAt ? stays : atBuildingFor_;
     tellInside(isIn);
+}
+
+/* --- In a building together ------------------------------------------------------------------- */
+
+void Crowd::shareRooms(Rooms rooms) {
+    if (rooms == rooms_) {
+        return;
+    }
+    rooms_ = rooms;
+    togetherFor_ = 0.0F;
+    isSettled_ = false;
+    isRoomTold_ = false;
+    for (Extra &extra : extras_) {
+        extra.lost = 0;
+    }
+    for (uint64_t &model : refused_) { /* it may only have taken too long */
+        model = 0;
+    }
+}
+
+/* Nobody of this console goes before all of the other one are there, however long that takes. Somebody too many is
+ * better than nobody at the counter. */
+void Crowd::settle() {
+    constexpr float longEnough = 8.0F; /* seconds, in which the game here puts its own people in there */
+    constexpr float stays = 1.0F;
+    if (rooms_ != Rooms::Together || atBuildingFor_ <= 0.0F) {
+        return;
+    }
+    togetherFor_ += frameSeconds();
+    bool isAnybody = false;
+    bool isWhole = togetherFor_ > longEnough;
+    for (const Extra &extra : extras_) {
+        const bool isSomebody = extra.move.id != 0 && extra.look.kind == StreetLook::Person && extra.isInside;
+        isAnybody = isAnybody || isSomebody;
+        isWhole = isWhole && (!isSomebody || (extra.entity && extra.hereFor > stays));
+    }
+    isSettled_ = isSettled_ || (isWhole && isAnybody);
+    untilDouble_ -= frameSeconds();
+    if (untilDouble_ <= 0.0F) {
+        constexpr float each = 0.1F; /* seconds */
+        untilDouble_ = each;
+        findDouble();
+    }
+    tellRoom();
+}
+
+/* Somebody of this console who can play one of the other one. Both games put the same kind of people into a shop, and
+ * often into the same places. They are where the game wants them, which is not sure of somebody whom the menu makes in
+ * a building. The same model is best. Later it can also be whoever has the same place, such as the one behind the
+ * counter, as somebody with another face is better than nobody. */
+void Crowd::findDouble() {
+    constexpr int32_t untilTold = -1;
+    constexpr float reach = 30.0F; /* metres */
+    constexpr float samePlace = 1.5F;
+    constexpr float anyLookAfter = 3.0F; /* seconds */
+    constexpr float otherLook = 100.0F;  /* more than any distance here */
+    constexpr float none = 2.0F * otherLook;
+    Extra *best = nullptr;
+    Person found;
+    float lowest = none;
+    for (const uintptr_t object : EntityList(EntityKind::Person)) {
+        if (isRemoved(object) || !isInBuilding(objectPosition(object))) {
+            continue;
+        }
+        const Entity entity = Entity::of(object);
+        const Person person(entity.handle());
+        if (!person || person == Player::current() || !entity.isStreetLife() || !isPasserby(entity) ||
+            !person.isAlive() || idOf(person) != 0) {
+            continue;
+        }
+        const uint64_t model = person.model();
+        for (Extra &extra : extras_) {
+            if (extra.move.id == 0 || extra.look.kind != StreetLook::Person || !extra.isInside || extra.entity) {
+                continue;
+            }
+            const float distance = person.distanceTo(extra.place);
+            const bool isSame = extra.look.model == model;
+            if (isSame ? distance > reach : distance > samePlace || togetherFor_ < anyLookAfter) {
+                continue;
+            }
+            const float score = distance + (isSame ? 0.0F : otherLook);
+            if (score < lowest) {
+                lowest = score;
+                best = &extra;
+                found = person;
+            }
+        }
+    }
+    if (!best) {
+        return;
+    }
+    found.keep();
+    menu::natives::pedIgnoreEvents.call(found, true);
+    menu::natives::entityOnlyHurtByPlayer.call(found, true, 0);
+    menu::natives::pedStandStill.call(found, untilTold);
+    best->entity = found;
+    best->isOwn = true;
+    best->hereFor = 0.0F;
+    best->health = 0;
+    best->mirror.forget();
+}
+
+/* They stay where they are, as the game has put them there. */
+void Crowd::letGo(Extra &extra) {
+    const Person person(extra.entity.handle());
+    if (person) {
+        menu::natives::pedIgnoreEvents.call(person, false);
+        menu::natives::entityOnlyHurtByPlayer.call(person, false, 0);
+        if (person.isAlive()) {
+            person.stop();
+        }
+        person.letGo();
+    }
+    extra.entity = {};
+    extra.isOwn = false;
+}
+
+/* Once for each visit, so that the log tells when somebody is missing. */
+void Crowd::tellRoom() {
+    constexpr float after = 12.0F; /* seconds */
+    if (isRoomTold_ || togetherFor_ < after) {
+        return;
+    }
+    isRoomTold_ = true;
+    int32_t all = 0;
+    int32_t own = 0;
+    int32_t made = 0;
+    int32_t lost = 0;
+    int32_t refused = 0;
+    for (const Extra &extra : extras_) {
+        if (extra.move.id == 0 || extra.look.kind != StreetLook::Person || !extra.isInside) {
+            continue;
+        }
+        all++;
+        own += extra.entity && extra.isOwn ? 1 : 0;
+        made += extra.entity && !extra.isOwn ? 1 : 0;
+        lost += !extra.entity && extra.lost > 0 ? 1 : 0;
+        refused += !extra.entity && isRefused(extra.look.model) ? 1 : 0;
+    }
+    char line[128];
+    log(TextWriter(line)
+            .append("[street] in the building of a friend with ", all, ": ", own, " played by own ones, ", made,
+                    " made, ", lost, " vanished, ", refused, " did not load")
+            .text());
 }
 
 /* Once for each visit, when the game had some time to put them there. */
@@ -189,7 +335,8 @@ void Crowd::empty() {
     constexpr float atFirst = 4.0F; /* seconds, in which all the others go */
     constexpr float later = 0.5F;
     lookForBuilding();
-    const bool isAtBuilding = atBuildingFor_ > 0.0F;
+    settle();
+    const bool isAtBuilding = atBuildingFor_ > 0.0F && !isSettled_;
     if (!isAtBuilding) {
         menu::natives::peopleDensity.call(none);
         menu::natives::streetPeopleDensity.call(none);
@@ -269,7 +416,12 @@ void Crowd::personAppeared(const Person &person) {
     menu::natives::pedIgnoreEvents.call(person, true); /* or they would do something else than on the other console */
     menu::natives::entityOnlyHurtByPlayer.call(person, true, 0);
     menu::natives::pedStandStill.call(person, untilTold);
+    if (extra->isInside) {
+        person.setPosition(extra->place); /* so that the game looks for the room that they are in */
+    }
     extra->entity = person;
+    extra->isOwn = false;
+    extra->hereFor = 0.0F;
     beginFade(*extra);
 }
 
@@ -296,7 +448,10 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
 /* Whoever lies dead on the street is left out. But in a building the player may look for them. */
 bool Crowd::isMissing(const Extra &extra) const {
     constexpr float soon = 1.0F; /* seconds: the others may be gone already */
-    const bool isLeftOut = extra.isInside ? !areRoomsShared_ : extra.move.is(StreetMove::Dead);
+    constexpr float beforeMade = 4.0F; /* seconds, in which somebody of this console may play them */
+    constexpr uint8_t often = 2;
+    const bool isRoomOpen = rooms_ == Rooms::Theirs || (rooms_ == Rooms::Together && togetherFor_ > beforeMade);
+    const bool isLeftOut = extra.isInside ? !isRoomOpen || extra.lost >= often : extra.move.is(StreetMove::Dead);
     return extra.move.id != 0 && extra.look.kind != 0 && !extra.entity && !extra.isTaken && !isLeftOut &&
            extra.silence <= soon && !isRefused(extra.look.model);
 }
@@ -391,6 +546,9 @@ void Crowd::makeNext() {
 
 void Crowd::remove(Extra &extra) {
     endFade(extra); /* the player may keep it */
+    if (extra.isOwn) {
+        letGo(extra);
+    }
     if (extra.entity && !extra.isTaken) {
         if (extra.look.kind == StreetLook::Vehicle) {
             removeOrLeave(Vehicle(extra.entity.handle()));
@@ -432,6 +590,10 @@ bool Crowd::canStay(const Extra &extra) const {
 
 void Crowd::setFree(Extra &extra) {
     endFade(extra);
+    if (extra.isOwn) {
+        letGo(extra);
+        return;
+    }
     if (extra.look.kind == StreetLook::Vehicle) {
         const Vehicle vehicle(extra.entity.handle());
         vehicle.setInvincible(false);
@@ -634,7 +796,13 @@ void Crowd::update(const Street *news, List<const Person> players) {
         if (extra.silence > isGone) {
             remove(extra);
         } else if (!extra.entity) {
+            constexpr float rightAfter = 3.0F; /* seconds */
+            if (extra.entity.handle() && !extra.isOwn && extra.hereFor < rightAfter) {
+                extra.lost++;
+            }
             extra.entity = {}; /* the game may have removed it */
+            extra.isOwn = false;
+            extra.hereFor = 0.0F;
             extra.health = 0;
             extra.arms = {};
             extra.isDown = false;
@@ -644,7 +812,12 @@ void Crowd::update(const Street *news, List<const Person> players) {
             fadeIn(extra);
             drive(extra);
         } else {
-            if (extra.isInside && !areRoomsShared_) {
+            extra.hereFor += frameSeconds();
+            if (rooms_ == Rooms::Own && extra.isOwn) {
+                letGo(extra);
+                continue;
+            }
+            if (rooms_ == Rooms::Own && extra.isInside) {
                 extra.entity.remove(); /* they went in, where the own ones are */
                 continue;
             }
@@ -755,6 +928,7 @@ void Crowd::forget() {
     taken_ = 0;
     offered_ = {};
     told_ = 0;
+    shareRooms(Rooms::Own);
     isKnown_ = false;
     isShown_ = false;
 }

@@ -1057,12 +1057,12 @@ TEST(thePeopleInAShopAreTheOwnOnes) {
     guestFrames(&street, 5);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
 
-    crowd.shareRooms(true); /* as in a mission of the host, or when both are in there */
+    crowd.shareRooms(Crowd::Rooms::Theirs); /* as in a mission of the host, or when both are in there */
     guestFrames(&street, 120);
     CHECK_EQUAL(countOf(EntityKind::Person, atTheCounter), 0);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
     CHECK(People::count > calls);
-    crowd.shareRooms(false);
+    crowd.shareRooms(Crowd::Rooms::Own);
     guestFrames(&street, 5);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
 }
@@ -1082,11 +1082,11 @@ TEST(theDeadInASharedShopLieThere) {
     const Street street = streetWith(looks, moves);
     guestFrames(&street, 120);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
-    crowd.shareRooms(true);
+    crowd.shareRooms(Crowd::Rooms::Theirs);
     guestFrames(&street, 120);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
     CHECK_EQUAL(Person(findOnly(EntityKind::Person).handle()).health(), 0);
-    crowd.shareRooms(false);
+    crowd.shareRooms(Crowd::Rooms::Own);
 }
 
 /* --- Robbing together --- */
@@ -1304,7 +1304,7 @@ TEST(bothFriendsRobTheSameShop) {
 TEST(aCopyIsThreatenedForAFriend) {
     startShop();
     crowd.forget();
-    crowd.shareRooms(true);
+    crowd.shareRooms(Crowd::Rooms::Theirs);
     const StreetLook looks[] = {lookOf(1, StreetLook::Person), lookOf(2, StreetLook::Person)};
     StreetMove moves[] = {moveOf(1, 6.0F), moveOf(2, -6.0F)};
     moves[1].flags = StreetMove::Cowering;
@@ -2116,8 +2116,8 @@ TEST(theHostHasThePeopleOfAGuestWhoWasInTheShopFirst) {
     }
     CHECK_EQUAL(said<PlayerMessage>().player.leader, 1);
     CHECK(said<PlayerMessage>().player.visit() > 0);
-    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 0); /* the own clerk went */
-    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 3);   /* the guest, and both of their shop */
+    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 1); /* the own clerk plays the one of the guest */
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);   /* the guest, and the dead one of their shop */
 }
 
 TEST(theHostKeepsTheOwnPeopleWhenAGuestComesIn) {
@@ -2156,8 +2156,115 @@ TEST(aGuestHasThePeopleOfTheHostInAShop) {
         deliver(message, 0);
         test::frame();
     }
-    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 0);
-    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2); /* the host, and the clerk of the host */
+    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 1); /* the own clerk plays the one of the host */
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);   /* the host */
+}
+
+namespace {
+
+constexpr int32_t longVisit = 900; /* frames */
+
+/* The player is in a shop together with whoever makes the streets, who has somebody 7 metres away. */
+Street togetherInAShop() {
+    startGuest();
+    crowd.shareRooms(Crowd::Rooms::Theirs); /* so that nothing is left of the test before */
+    openShop();
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person)};
+    const StreetMove moves[] = {moveOf(1, 7.0F)};
+    guestFrames(nullptr, 1);
+    crowd.shareRooms(Crowd::Rooms::Together);
+    return streetWith(looks, moves);
+}
+
+int32_t putStranger(float x) {
+    const int32_t slot = putPerson(x);
+    const void *const other = archetypes[1]; /* any other model */
+    set(slot, archetypeField, other);
+    return slot;
+}
+
+} // namespace
+
+TEST(theOwnClerkPlaysTheOneOfTheFriend) {
+    const Street street = togetherInAShop();
+    const int32_t clerk = putPerson(9.0F);
+    guestFrames(&street, longVisit);
+    CHECK(flags[clerk] != 0);
+    CHECK(crowd.person(1).object() == reinterpret_cast<uintptr_t>(objects[clerk]));
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    crowd.shareRooms(Crowd::Rooms::Own);
+    guestFrames(&street, 5);
+    CHECK(flags[clerk] != 0); /* the friend went out, and the clerk stays */
+    CHECK(!crowd.person(1));
+}
+
+TEST(whoeverHasTheSamePlacePlaysThemWithAnotherFace) {
+    const Street street = togetherInAShop();
+    const int32_t clerk = putStranger(7.5F);
+    ModelLoaded::result = 0;
+    guestFrames(&street, longVisit);
+    CHECK(flags[clerk] != 0);
+    CHECK(crowd.person(1).object() == reinterpret_cast<uintptr_t>(objects[clerk]));
+}
+
+TEST(theOwnPeopleGoOnlyWhenTheOthersAreThere) {
+    const Street street = togetherInAShop();
+    const int32_t clerk = putStranger(10.0F);
+    guestFrames(&street, 120);
+    CHECK(flags[clerk] != 0);
+    guestFrames(&street, longVisit);
+    CHECK_EQUAL(flags[clerk], 0U);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
+}
+
+TEST(theOwnPeopleStayWhenTheOthersDoNotLoad) {
+    const Street street = togetherInAShop();
+    const int32_t clerk = putStranger(10.0F);
+    ModelLoaded::result = 0;
+    guestFrames(&street, 2 * longVisit);
+    CHECK(flags[clerk] != 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+}
+
+TEST(whoeverDidNotLoadIsTriedAgainAtTheNextVisit) {
+    const Street street = togetherInAShop();
+    ModelLoaded::result = 0;
+    guestFrames(&street, longVisit);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    ModelLoaded::result = 1;
+    crowd.shareRooms(Crowd::Rooms::Own);
+    guestFrames(&street, 5);
+    crowd.shareRooms(Crowd::Rooms::Together);
+    guestFrames(&street, longVisit);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
+}
+
+TEST(theOwnPeopleStayWhenTheFriendHasNobodyInside) {
+    togetherInAShop();
+    const int32_t clerk = putStranger(10.0F);
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person)};
+    const StreetMove moves[] = {moveOf(1, -14.0F)}; /* on the street */
+    const Street street = streetWith(looks, moves);
+    guestFrames(&street, longVisit);
+    CHECK(flags[clerk] != 0);
+}
+
+TEST(theOwnPeopleStayWhenTheOthersVanish) {
+    const Street street = togetherInAShop();
+    const int32_t clerk = putStranger(10.0F);
+    int32_t made = 0;
+    for (int32_t i = 0; i < longVisit; i++) {
+        guestFrames(&street, 1);
+        for (int32_t slot = 0; slot < mostPeopleHere; slot++) { /* the game takes them away at once */
+            if (flags[slot] != 0 && slot != clerk &&
+                crowd.person(1).object() == reinterpret_cast<uintptr_t>(objects[slot])) {
+                flags[slot] = 0;
+                made++;
+            }
+        }
+    }
+    CHECK_EQUAL(made, 2); /* and not again and again */
+    CHECK(flags[clerk] != 0);
 }
 
 TEST(theStreetsStayThoseOfTheHostInAMission) {

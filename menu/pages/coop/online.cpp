@@ -782,7 +782,9 @@ void updateStreets() {
         shepherd.forget();
         if (hasStreetsOfHost && areKnown(needs<Crowd::needs>)) {
             updateRoom();
-            crowd.shareRooms(isHostOnMission() || room.isShared());
+            crowd.shareRooms(isHostOnMission() ? Crowd::Rooms::Theirs
+                             : room.isShared() ? Crowd::Rooms::Together
+                                               : Crowd::Rooms::Own);
             crowd.update(street, playersHere());
         } else {
             room.forget();

@@ -4,6 +4,50 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.4
+
+On the branch `clerk-stays`, on top of 0.12.3.
+
+**What:** whoever comes second into a shop keeps their own clerk until all the people of the other console are there.
+When both consoles have somebody of the same kind, the own one plays the other.
+
+**Why:** three friends played 0.12.3. The guest saw nobody in a building where the host saw people. In another shop it was
+the friend who came second and saw no clerk at all. 0.12.0 took the own people out first, and only then asked the game
+for the others. When those did not come, nobody was left. Why they did not come is not known for sure. Two faults in the
+code can do it:
+
+- A model that took more than 5 seconds to load once was never asked for again in the whole game.
+- The menu makes everybody as if on the street (`outside` in `person_spawner.cpp`), also in a building. The game may take
+  them away, or not draw them.
+
+**How:** in `crowd`:
+
+- `Crowd::Rooms` tells a building where both are (`Together`) from a mission of the host (`Theirs`), which is as before.
+- `settle` lets the own people go only after 8 seconds, and when everybody of the other console is there for a second. If
+  that never happens, they stay: then there may be somebody too many.
+- `findDouble` takes somebody of this console with the same model, up to 30 metres away, or after 3 seconds whoever is
+  within 1.5 metres of the same place, even with another face. The game has put them there, so they are in the right
+  room. They stay when the friend leaves.
+- Only after 4 seconds the menu makes those who are still missing, and sets them to their place once more. Whoever is gone
+  twice right after that is not made again in this visit.
+- Models that did not load are tried again at each visit.
+- After 12 seconds the log has one line for each visit: `in the building of a friend with 5: 3 played by own ones, 1 made,
+  1 vanished, 0 did not load`. If somebody is missing again, it says which of these it is.
+
+**Tests:** seven new ones, from `theOwnClerkPlaysTheOneOfTheFriend` to `theOwnPeopleStayWhenTheOthersVanish`, and two older
+ones now expect the own clerk to stay. They fail without `findDouble`, without the wait for the others, without trying
+models again, and without the limit for those who vanish. All pass: 1179 of the menu, and all of `test-base`, `test-docs`,
+`texts-check` and `number-types`.
+
+**Console:** not tried yet.
+
+**Open:**
+
+- Whether the people whom the menu makes in a building can be seen there. The line in the log and a look at the screen
+  tell.
+- With another face, a clerk does not look the same for both.
+- Whether the own clerk still pays when a friend's clerk is played by them.
+
 ## 0.12.3
 
 On the branch `try-0.12.3`, on top of 0.12.2.

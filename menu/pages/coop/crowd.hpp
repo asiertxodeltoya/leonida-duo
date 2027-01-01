@@ -13,9 +13,14 @@ class Crowd {
      * stand for each player here, also the one of this console. */
     void update(const Street *news, ol::List<const ol::Person> players);
 
-    /* Whether the people in buildings are those of the other console too: in a mission of the host, and when the player
-     * goes into a building together with whoever makes the streets, see SharedRoom. */
-    void shareRooms(bool on) { areRoomsShared_ = on; }
+    /* Whose people are in the buildings. */
+    enum class Rooms : uint8_t {
+        Own,      /* each console has its own */
+        Together, /* the player is in one with whoever makes the streets, see SharedRoom */
+        Theirs,   /* those of the other console only, as in a mission of the host */
+    };
+
+    void shareRooms(Rooms rooms);
 
     /* Takes all of them out of the world, and gives the streets back to the game. */
     void leave();
@@ -80,6 +85,9 @@ class Crowd {
         bool isCowering = false;
         bool isInside = false; /* of a building, where each console may have people of its own */
         bool isTaken = false; /* the player drives away with it */
+        bool isOwn = false;   /* somebody of this console who plays them */
+        float hereFor = 0.0F; /* seconds */
+        uint8_t lost = 0;     /* how many times they were gone right after they were made */
         float fading = -1.0F; /* seconds since it began to appear, or below 0 once it is all there */
     };
 
@@ -90,6 +98,10 @@ class Crowd {
     void empty();
     void clearStreet(ol::EntityKind kind);
     void lookForBuilding();
+    void settle();
+    void findDouble();
+    void tellRoom();
+    void letGo(Extra &extra);
     void tellInside(bool isInside);
     void remove(Extra &extra);
     [[nodiscard]] bool isDriven(const ol::Vehicle &vehicle) const;
@@ -133,7 +145,11 @@ class Crowd {
     float untilLook_ = 0.0F;
     float atBuildingFor_ = 0.0F; /* seconds for which the player still counts as at one */
     float insideFor_ = 0.0F;     /* seconds that the player is in one */
-    bool areRoomsShared_ = false;
+    float togetherFor_ = 0.0F;   /* seconds that the player is at the building, or in it, with the other one */
+    float untilDouble_ = 0.0F;
+    Rooms rooms_ = Rooms::Own;
+    bool isSettled_ = false; /* all of the other console are in there, so the own ones can go */
+    bool isRoomTold_ = false;
     bool isKnown_ = false;
     bool isShown_ = false;
 };
