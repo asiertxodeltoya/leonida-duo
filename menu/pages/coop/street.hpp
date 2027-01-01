@@ -123,6 +123,9 @@ static_assert(sizeof(StreetMessage) == 1024, "tools/coop_friend.py has the same"
 static_assert(sizeof(OwnVehicle) == 752, "tools/coop_friend.py has the same");
 static_assert(sizeof(PlayerMessage) == 952, "tools/coop_friend.py has the same");
 
+/* Such as a shop. Without the native, nowhere is. */
+bool isInBuilding(const ol::Vec3 &place);
+
 /* Where the front and the right side of something point. */
 struct StreetTurn {
     ol::Vec3 forward;

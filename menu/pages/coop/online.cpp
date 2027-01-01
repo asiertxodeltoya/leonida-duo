@@ -13,6 +13,7 @@
 #include "coop/outfits.hpp"
 #include "coop/passenger.hpp"
 #include "coop/peer.hpp"
+#include "coop/robbery.hpp"
 #include "coop/shepherd.hpp"
 #include "coop/street.hpp"
 #include "misc/mission_list.hpp"
@@ -34,6 +35,7 @@ bool hasTimeOfHost;
 bool hasStreetsOfHost;
 bool sharesMoney;
 bool sharesPolice;
+bool robsTogether;
 bool hasFriendsOnMap;
 bool sharesWaypoint;
 
@@ -62,6 +64,7 @@ Deeds deeds;              /* of the player here */
 Person foes[mostPlayers]; /* on the streets of this console, whom those who stand for the friends cannot hurt */
 Loot loot;
 Chase chase;
+Robbery robbery;
 Passenger passenger;
 Marks marks;
 
@@ -168,6 +171,7 @@ void leaveFriends() {
     garage.leave();
     passenger.forget();
     chase.forget();
+    robbery.leave();
     marks.hideFriends();
     marks.stopSharing();
     lead.forget();
@@ -484,6 +488,9 @@ void sendOwnState() {
         state.foe = state.opponent == PeerState::nobody ? foeOfPlayer(player) : uint16_t{0};
     }
     deeds.tell(state);
+    if (robsTogether && areKnown(needs<Robbery::needs>)) {
+        robbery.tell(state);
+    }
     for (int32_t i = 0; i < mostPlayers; i++) {
         state.harm[i] = harmDone[i];
         state.given[i] = loot.given(i);
@@ -677,6 +684,15 @@ void sharePolice() {
     chase.update(stars, crowd.isShown() ? lead.leader() : -1);
 }
 
+void robTogether() {
+    if (!robsTogether || !areKnown(needs<Robbery::needs>)) {
+        robbery.leave();
+        return;
+    }
+    robbery.setMission(isHostOnMission());
+    robbery.update();
+}
+
 void updateMap() {
     Marks::Spot spots[mostPlayers];
     for (int32_t i = 0; i < mostPlayers; i++) {
@@ -757,6 +773,7 @@ void update() {
             taken[player] = 0;
         } else if (newest && each.isKnown() && ownPlayer() >= 0 && ownPlayer() < mostPlayers) {
             loot.hear(player, each.state().given[ownPlayer()]);
+            robbery.hear(player, each.state());
         }
         if (const int32_t harm = each.harmDone(); harm > 0) {
             harmDone[player] = static_cast<uint16_t>(harmDone[player] + harm);
@@ -773,6 +790,7 @@ void update() {
         updatePassenger();
         shareMoney();
         sharePolice();
+        robTogether();
         updateMap();
     } else {
         crowd.leave();
@@ -780,6 +798,7 @@ void update() {
         garage.leave();
         passenger.forget();
         chase.forget();
+        robbery.leave();
         marks.hideFriends();
         marks.stopSharing();
     }
@@ -846,6 +865,7 @@ constexpr Setting settings[] = {
     {"link_streets_of_host", hasStreetsOfHost, true},
     {"link_share_money", sharesMoney, true},
     {"link_share_police", sharesPolice, true},
+    {"link_rob_together", robsTogether, true},
     {"link_friends_on_map", hasFriendsOnMap, true},
     {"link_share_waypoint", sharesWaypoint, true},
 };
@@ -889,6 +909,9 @@ constexpr Item items[] = {
     Toggle("Share the police", sharesPolice)
         .needs(needs<Chase::needs>)
         .about("When they are after one of you, they are after all who are near"),
+    Toggle("Rob places together", robsTogether)
+        .needs(needs<Robbery::needs>)
+        .about("Whoever one of you frightens in a building is afraid for all of you"),
     Toggle("Friends on the map", hasFriendsOnMap)
         .needs(needs<Marks::friendNeeds>)
         .about("A dot for each of them, wherever they are"),
@@ -944,6 +967,7 @@ const Feature onlineFeature = {
             }
             loot.forget();
             chase.forget();
+            robbery.forget();
             passenger.forget();
             marks.forget();
             for (int32_t i = 0; i < mostPlayers; i++) {

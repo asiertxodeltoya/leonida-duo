@@ -42,6 +42,39 @@ bool PeerState::makesSense() const {
            castName(model) != nullptr && minutes < 24 * 60;
 }
 
+namespace {
+
+constexpr float scareStep = 0.05F; /* metres */
+constexpr uint32_t scareMiddle = 512;
+constexpr uint32_t scareBits = 10;
+constexpr uint32_t scareMask = (1U << scareBits) - 1;
+
+} // namespace
+
+uint32_t packScare(const Scare &scare, const Vec3 &from) {
+    constexpr float farthest = 25.0F; /* metres */
+    const Vec3 way = scare.place - from;
+    const float parts[] = {way.z, way.y, way.x};
+    uint32_t packed = scare.kind;
+    for (const float part : parts) {
+        if (!isWithin(part, farthest)) {
+            return 0;
+        }
+        const auto steps = static_cast<int32_t>((part / scareStep) + (part < 0.0F ? -0.5F : 0.5F));
+        packed = (packed << scareBits) | static_cast<uint32_t>(steps + static_cast<int32_t>(scareMiddle));
+    }
+    return scare.kind == Scare::Nobody ? 0 : packed;
+}
+
+Scare unpackScare(uint32_t packed, const Vec3 &from) {
+    const auto part = [packed](uint32_t index) {
+        const uint32_t steps = (packed >> (index * scareBits)) & scareMask;
+        return static_cast<float>(static_cast<int32_t>(steps) - static_cast<int32_t>(scareMiddle)) * scareStep;
+    };
+    return {.kind = static_cast<Scare::Kind>(packed >> (3 * scareBits)),
+            .place = from + Vec3{.x = part(0), .y = part(1), .z = part(2)}};
+}
+
 PeerState ownState(uint32_t jumps, const OwnLook &look) {
     const Player player = Player::current();
     const Vec3 position = player.position();
@@ -80,8 +113,8 @@ PeerState ownState(uint32_t jumps, const OwnLook &look) {
         .aim = {},
         .foe = 0,
         .leader = 0,
-        .unused1 = 0,
-        .unused2 = {},
+        .scaredId = 0,
+        .scared = 0,
     };
     copyText(state.name, look.name);
     return state;

@@ -4,6 +4,44 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.11.0
+
+On the branch `rob-together`, on top of `try-0.10.2`. `PeerState` has two new fields, so all consoles need this version.
+
+**What:** friends rob a place together. Whoever one of them frightens in a building is afraid for all of them, and
+whoever is killed there is dead for all. "Rob places together" on the page Online switches it off.
+
+**Why:** since 0.10.3 each console has its own person behind the counter, as the robbery is between that person and the
+game there. So one friend saw them with their hands up, and the other one saw them go on with their work.
+
+**How:** the new part `robbery`.
+
+- Each console looks ten times per second whom its player aims at inside a building, and who cowers, flees or is dead
+  there. It tells one of them in each message, in turns: a number, the kind, and the place to 5 centimetres
+  (`PeerState::scaredId` and `scared`). That took the place of unused bytes, so no message got larger.
+- The others look for their own person within 4 metres of that place, and let them cower or die. They stop three seconds
+  after the last word about them.
+- Whoever aims at their own one as well gets them back: the mod lets go, and the game can begin a robbery of its own.
+- Who is afraid only because of a friend is not told again, or both consoles would go on with it for ever.
+- Only people of the game itself count. Those of missions are left alone, and nothing of this happens in a mission of the
+  host.
+- The log says `[rob] player 2 frightens somebody: one here does the same`, or that nobody is there.
+
+**Tests:** 8 new ones, 7 in `test_streets.cpp` and `friendsRobAShopTogether` in `test_coop.cpp`, which goes from the
+message to the clerk and back. Without the rule about friends, without letting go, without the one about the dead, and
+without the one about missions, they fail. All pass: 1161 of the menu, 722 of the base, 194 of the loader, 20 of the
+hidden parts, 50 of the tools, the examples of the docs and the number types.
+
+**Console:** not tried yet, and neither is 0.10.3, which this needs: it loaded, but nobody was in a shop with it. With a
+single console: `python tools/coop_friend.py <address> <code> --robs`, and stand in a shop, facing the counter.
+
+**Open:**
+
+- They cower instead of holding their hands up, as the native for that is not known. So the log of whoever robs says what
+  the game has the clerk do: `[rob] they do 164 207`, as kinds of `TaskKind`. Keep that line, it leads to the right one.
+- If both rob at the same time, each game pays for its own robbery, and both sums are split. So they may get twice as much.
+- The robberies of the story are missions, and those are not shared yet.
+
 ## 0.10.3
 
 On top of 0.10.2, on the branch `try-0.10.2`. No message changed, but all consoles need the same version as always.

@@ -7,7 +7,8 @@ close and hit the player there now and then. With --hurts they hurt the nearest 
 --rides they get into the vehicle of the player, also as the host, and with --drives they come in one of their own, wait for the player to
 get in, and drive around. From then on the streets are theirs, with --people and --cars around the start. With --gives the player gets that many dollars from them, and with --wanted the police. With
 --waypoint they set one on the map, 300 metres to the north of the player. With --shoots they fire a
-pistol, and with --does they do something while they stand. --name gives the first of them another name.
+pistol, and with --does they do something while they stand. With --robs they threaten whoever is ahead of the player in
+a shop, for 15 seconds of every 25. --name gives the first of them another name.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
     python tools/coop_friend.py 192.168.1.20 ABCD2345 --friends 3
@@ -36,7 +37,7 @@ PROTOCOL = 1
 HELLO, WELCOME, REFUSE, STATE, BYE = range(1, 6)
 HOST, GUEST = range(2)
 HEADER = struct.Struct("<IBBBBQIIIHBB")
-PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4IIIIIH3hHB5x")
+PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4IIIIIH3hHBBI")
 STREET = struct.Struct("<3f4BHbBHH")
 STREET_LOOK = struct.Struct("<HBBIIIQ")
 STREET_MOVE = struct.Struct("<HBB3h3hIHbB")
@@ -60,6 +61,8 @@ MOST_NAME = 15  # bytes
 ALIVE, RIDING, AWAY, FIGHTING, AIMING = 1, 2, 4, 8, 32
 PISTOL = 0xB46F4EFE  # a Girardi ES18
 NOBODY = 0xFF
+THREATENED = 1
+SCARES = ("nobody", "threatened", "afraid", "dead")
 WHY = {7: "wrong code", 8: "another version of the game", 9: "another version of the mod"}
 FULL = 10
 MASK = (1 << 64) - 1
@@ -419,7 +422,9 @@ class Walk:
     EACH_SHOT = 0.5  # seconds
 
     def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
-                 waypoint: bool = False, title: str = "", shoots: bool = False, does: str = "") -> None:
+                 waypoint: bool = False, title: str = "", shoots: bool = False, does: str = "",
+                 robs: bool = False) -> None:
+        self.robs = robs
         self.index = index
         self.leader = 0  # whose streets the host has
         self.title = title or NAMES[index]
@@ -458,10 +463,14 @@ class Walk:
         given, stars = (self.gives, self.stars) if self.time > 8 else (0, 0)
         if self.sets_waypoint and self.time > 8 and not self.waypoint:
             self.waypoint = (round(theirs[1] + 300) & 0xFFFF) << 16 | round(theirs[0]) & 0xFFFF
+        scare = (0, 0)
+        if self.robs and self.time % 25 > 10:
+            ahead = (theirs[0] + theirs[6] * 2, theirs[1] + theirs[7] * 2, theirs[2])
+            scare = (int(self.time // 25) % 255 + 1, pack_scare(THREATENED, ahead, place))
         return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
                                self.title.encode(), opponent, stars, theirs[15], *harm,
                                *[given] * (MOST_FRIENDS + 1), self.weapon, self.waypoint, 0, self.thing, self.shots,
-                               *(round(part * 1500) for part in front[:2]), 0, 0, self.leader)
+                               *(round(part * 1500) for part in front[:2]), 0, 0, self.leader, *scare)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.time += seconds
@@ -489,6 +498,24 @@ class Walk:
 
     def name(self) -> str:
         return "fights" if self.fights else self.PARTS[self.part][0]
+
+
+def pack_scare(kind: int, place: tuple, origin: tuple) -> int:
+    """See packScare in menu/pages/coop/peer.cpp."""
+    way = [place[i] - origin[i] for i in range(3)]
+    if max(map(abs, way)) > 25:
+        return 0
+    x, y, z = (round(part / 0.05) + 512 for part in way)
+    return kind << 30 | z << 20 | y << 10 | x
+
+
+def scare_text(state: tuple) -> str:
+    """Whom somebody frightens in a building, and where that is from them."""
+    number, packed = state[-2:]
+    if not number or not packed:
+        return ""
+    way = [((packed >> shift & 1023) - 512) * 0.05 for shift in (0, 10, 20)]
+    return f", frightens {number}: {SCARES[packed >> 30]} at {way[0]:.1f} {way[1]:.1f} {way[2]:.1f}"
 
 
 def hash_of(text: str) -> int:
@@ -524,6 +551,7 @@ def main() -> None:
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
     parser.add_argument("--waypoint", action="store_true", help="set one on the map")
     parser.add_argument("--shoots", action="store_true", help="fire a pistol twice a second, ahead of them")
+    parser.add_argument("--robs", action="store_true", help="threaten whoever is ahead of the player in a shop")
     parser.add_argument("--does", default="", help="a thing to do while they stand, such as stand_fishing")
     parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
     parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host or --drives: how many walk around")
@@ -540,7 +568,7 @@ def main() -> None:
 
     versions = (args.game, args.menu)
     walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "",
-                  args.shoots, args.does)
+                  args.shoots, args.does, args.robs)
              for i in range(args.friends)]
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]
@@ -620,7 +648,7 @@ def show(friend: Friend, walkers: list) -> None:
                        for player, other in sorted(friend.others.items()))
     print(f"  {name}: {friend.ping:4} ms | they: {x:.1f} {y:.1f} {z:.1f}, {speed:.1f} m/s, flags {friend.theirs[10]} | "
           f"hit {name} by {friend.theirs[16 + own]}, gave {friend.theirs[20 + own]}, {friend.theirs[14]} stars, "
-          f"weapon {friend.theirs[24]:#x}, waypoint {waypoint_text(friend.theirs[25])} | "
+          f"weapon {friend.theirs[24]:#x}, waypoint {waypoint_text(friend.theirs[25])}{scare_text(friend.theirs)} | "
           f"{name} {walkers[0][1].name()}" + (f", hears {others}" if others else ""),
           flush=True)
     if not friend.is_host and walkers[0][1].index == 0:

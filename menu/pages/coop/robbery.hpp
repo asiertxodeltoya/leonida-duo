@@ -1,0 +1,79 @@
+#pragma once
+
+#include "coop/peer.hpp"
+#include "ol/nearby.hpp"
+
+/* Robbing a place together. In buildings each console has people of its own, as a robbery is between the game and the
+ * one behind the counter there. So each one tells whom its player frightens, and the others frighten their own person in
+ * the same place. Whoever aims at theirs as well robs them in their own game, and the money is split as always. */
+class Robbery {
+  public:
+    /* Before the state is sent. The rest of it has to be there already. */
+    void tell(PeerState &state);
+
+    /* What another player said last. */
+    void hear(int32_t player, const PeerState &state);
+
+    /* Call both in every frame. During a mission of the host, the people in buildings are theirs. */
+    void setMission(bool on) { isMission_ = on; }
+    void update();
+
+    /* Lets go of all whom it frightened. */
+    void leave();
+
+    /* Without touching anybody, for when the game has removed everything. */
+    void forget() { *this = {}; }
+
+    static constexpr auto needs =
+        ol::listOf<menu::natives::interiorAt, menu::natives::pedCower, menu::natives::pedCowering,
+                   ol::natives::pedStopTasks, ol::nearbyNeeds, ol::values::entityCell, ol::values::entityPlace,
+                   ol::values::entityOrigin, ol::values::entityPresence, ol::Person::healthNeeds, ol::natives::cameraPosition,
+                   ol::addresses::cameraForward>;
+
+  private:
+    /* Somebody here whom the player frightens. */
+    struct Victim {
+        ol::Person person;
+        ol::Vec3 place;
+        Scare::Kind kind = Scare::Nobody;
+        uint8_t id = 0;
+        float silence = 0.0F; /* seconds since they were last seen like that */
+    };
+
+    /* Somebody whom another player frightens, and who it is here. */
+    struct Echo {
+        ol::Person person;
+        ol::Vec3 place;
+        Scare::Kind kind = Scare::Nobody;
+        uint8_t id = 0; /* 0 for none */
+        int32_t player = 0;
+        float silence = 0.0F;
+        float untilSearch = 0.0F;
+        bool hasFound = false; /* nobody else takes their place */
+        bool hasLogged = false;
+        bool isCowering = false;
+        bool isLeft = false; /* to the player here, who robs them too */
+    };
+
+    void look(const PeerState &state);
+    void remember(const ol::Person &person, Scare::Kind kind);
+    void watch(const ol::Person &person);
+    void search(Echo &echo) const;
+    void act(Echo &echo) const;
+    static void letGo(Echo &echo);
+    [[nodiscard]] bool isThreatened(const ol::Person &person) const;
+    [[nodiscard]] bool isEcho(const ol::Person &person) const;
+
+    static constexpr int32_t most = 8;
+
+    Victim victims_[most];
+    Echo echoes_[most * 2];
+    uint8_t lastId_ = 0;
+    int32_t told_ = 0; /* whom of them the last messages spoke of */
+    float untilNext_ = 0.0F;
+    float untilLook_ = 0.0F;
+    float untilWatch_ = 0.0F;
+    uint32_t doing_ = 0; /* what the threatened one did last, as one number */
+    int32_t lines_ = 0;  /* about that, in the log */
+    bool isMission_ = false;
+};

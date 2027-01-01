@@ -7,6 +7,7 @@
 #include "coop/coop.hpp"
 #include "coop/disguise.hpp"
 #include "coop/friend.hpp"
+#include "coop/robbery.hpp"
 #include "coop/street.hpp"
 #include "core/external_pad.hpp"
 #include "core/host.hpp"
@@ -539,8 +540,8 @@ PeerState friendAt(const Vec3 &position, const Vec3 &velocity = {}, const char *
         .aim = {},
         .foe = 0,
         .leader = 0,
-        .unused1 = 0,
-        .unused2 = {},
+        .scaredId = 0,
+        .scared = 0,
     };
     std::strcpy(state.name, name);
     return state;
@@ -973,6 +974,45 @@ TEST(theShotsOfAFriendAreSeen) {
     state.shots += 1;
     framesOf(state, 60);
     CHECK_EQUAL(Bullet::count, first + 3);
+}
+
+/* From the message of a friend to the clerk, and the other way round. */
+TEST(friendsRobAShopTogether) {
+    using Cower = test::Recorded<menu::natives::pedCower>;
+    using Cowering = test::Recorded<menu::natives::pedCowering>;
+    constexpr int32_t clerk = 3;
+    constexpr size_t cellField = 0xb0;
+    constexpr size_t placeField = 0xa0;
+    startConnected();
+    test::putRest(needs<Robbery::needs>);
+    test::put(values::entityCell, cellField);
+    test::put(values::entityPlace, placeField);
+    test::put(menu::natives::interiorAt, +[](NativeContext *context) { context->result[0].i = 7; });
+    Cower::use();
+    Cowering::use();
+    places[clerk] = fake::playerPosition + Vec3{.y = 5.0F};
+    isThere[clerk] = true;
+    Entities::set(clerk, placeField, places[clerk]);
+    Entities::set(clerk, originField, outInWorld | (2U << 18U));
+    framesOf(friendAt(place), 60);
+    CHECK_EQUAL(Cower::count, 0);
+    CHECK_EQUAL(ownMessage().scaredId, 0);
+
+    PeerState state = friendAt(place);
+    state.scaredId = 4;
+    state.scared = packScare({.kind = Scare::Threatened, .place = places[clerk]}, state.place());
+    framesOf(state, 30);
+    CHECK_EQUAL(Cower::count, 1);
+    CHECK(Cower::argument<Handle>(0) == Entities::handle(clerk));
+    CHECK_EQUAL(ownMessage().scaredId, 0);
+
+    framesOf(friendAt(place), 60 * 30); /* long after that */
+    Cowering::result = 1;
+    framesOf(friendAt(place), 30);
+    Cowering::result = 0;
+    const PeerState own = ownMessage();
+    CHECK(own.scaredId != 0);
+    CHECK(unpackScare(own.scared, own.place()).kind == Scare::Afraid);
 }
 
 TEST(tellsTheShotsOfThePlayer) {

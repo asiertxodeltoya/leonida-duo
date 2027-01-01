@@ -29,11 +29,6 @@ bool isPasserby(const Entity &entity) {
     return !Person(entity.handle()).vehicle() && isComplete(entity.object());
 }
 
-/* Of a building, such as a shop. Without the native, nowhere is. */
-bool isInside(const Vec3 &place) {
-    return areKnown(needs<menu::natives::interiorAt>) && menu::natives::interiorAt.call<int32_t>(place) != 0;
-}
-
 } // namespace
 
 Crowd::Extra *Crowd::find(uint16_t id) {
@@ -88,7 +83,7 @@ void Crowd::read(const Street &news) {
         }
         extra->place = place;
         extra->way = way;
-        extra->isInside = !isMission_ && move.vehicle == 0 && isInside(place);
+        extra->isInside = !isMission_ && move.vehicle == 0 && isInBuilding(place);
     }
     for (int32_t i = 0; i < news.lookCount; i++) {
         const StreetLook &look = news.looks[i];
@@ -128,7 +123,7 @@ void Crowd::clearStreet(EntityKind kind) {
         const bool isWanted = entity.isStreetLife() &&
                               (kind == EntityKind::Vehicle
                                    ? isTraffic(entity)
-                                   : isPasserby(entity) && (isMission_ || !isInside(objectPosition(object))));
+                                   : isPasserby(entity) && (isMission_ || !isInBuilding(objectPosition(object))));
         if (isWanted && entity.remove()) {
             left--;
         }
@@ -155,11 +150,11 @@ void Crowd::lookForBuilding() {
         return;
     }
     const Vec3 place = player.position();
-    const bool isIn = isInside(place);
+    const bool isIn = isInBuilding(place);
     bool isAt = isIn;
     for (const float distance : distances) {
         for (const Vec3 &way : ways) {
-            isAt = isAt || isInside(place + (way * distance));
+            isAt = isAt || isInBuilding(place + (way * distance));
         }
     }
     atBuildingFor_ = isAt ? stays : atBuildingFor_;
@@ -180,7 +175,7 @@ void Crowd::tellInside(bool isIn) {
     for (const uintptr_t object : EntityList(EntityKind::Person)) {
         const Vec3 place = objectPosition(object);
         own += !isRemoved(object) && object != Player::current().object() &&
-                       place.distance(Player::current().position()) < near && isInside(place)
+                       place.distance(Player::current().position()) < near && isInBuilding(place)
                    ? 1
                    : 0;
     }

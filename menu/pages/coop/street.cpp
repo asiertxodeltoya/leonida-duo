@@ -20,6 +20,10 @@ float unpackAngle(uint32_t packed, uint32_t shift, uint32_t bits) {
 
 } // namespace
 
+bool isInBuilding(const Vec3 &place) {
+    return areKnown(needs<menu::natives::interiorAt>) && menu::natives::interiorAt.call<int32_t>(place) != 0;
+}
+
 uint32_t packTurn(const StreetTurn &turn) {
     const Vec3 &forward = turn.forward;
     const Vec3 &right = turn.right;

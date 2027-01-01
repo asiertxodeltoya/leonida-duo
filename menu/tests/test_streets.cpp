@@ -8,6 +8,7 @@
 #include "coop/friend.hpp"
 #include "coop/garage.hpp"
 #include "coop/passenger.hpp"
+#include "coop/robbery.hpp"
 #include "coop/shepherd.hpp"
 #include "core/link_box.hpp"
 #include "core/outfit_abi.hpp"
@@ -1053,6 +1054,163 @@ TEST(thePeopleInAShopAreTheOwnOnes) {
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
     CHECK(People::count > calls);
     crowd.setMission(false);
+}
+
+/* --- Robbing together --- */
+
+Robbery robbery;
+int32_t stopped; /* how many were told to stop what they do */
+
+/* A shop around the player, 12 metres to each side, who looks along x. */
+void startShop() {
+    static Vec3 ahead;
+    ahead = {.x = 1.0F};
+    startCity();
+    test::putRest(needs<Robbery::needs>);
+    stopped = 0;
+    test::put(addresses::cameraForward, &ahead);
+    test::put(natives::cameraPosition, +[](NativeContext *context) {
+        std::memcpy(context->result, &fake::playerPosition, sizeof fake::playerPosition);
+    });
+    test::put(menu::natives::interiorAt, +[](NativeContext *context) {
+        Vec3 asked;
+        std::memcpy(&asked, context->args, sizeof asked);
+        context->result[0].i = asked.distance(fake::playerPosition) < 12.0F ? 7 : 0;
+    });
+    test::put(natives::pedStopTasks, about<+[](Thing &thing, NativeContext * /*context*/) {
+                  thing.isCowering = false;
+                  stopped++;
+              }>);
+    robbery.forget();
+}
+
+PeerState robber(uint32_t flags = 0) {
+    const Vec3 place = fake::playerPosition;
+    PeerState state = {};
+    state.position[0] = place.x;
+    state.position[1] = place.y;
+    state.position[2] = place.z;
+    state.flags = PeerState::Alive | flags;
+    return state;
+}
+
+/* A friend at the same place, who frightens somebody that far along x. */
+PeerState friendFrightens(float x, Scare::Kind kind = Scare::Threatened, uint8_t id = 1) {
+    PeerState state = robber();
+    state.scaredId = id;
+    state.scared = packScare({.kind = kind, .place = state.place() + Vec3{.x = x}}, state.place());
+    return state;
+}
+
+/* Returns what this console tells in the last frame. */
+PeerState shopFrames(int32_t count, uint32_t flags = 0, const PeerState *heard = nullptr) {
+    PeerState told = {};
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        told = robber(flags);
+        robbery.tell(told);
+        if (heard) {
+            robbery.hear(2, *heard);
+        }
+        robbery.update();
+    }
+    return told;
+}
+
+TEST(aScareIsPackedToSomeCentimetres) {
+    const Vec3 from = {.x = 1000.0F, .y = -2000.0F, .z = 12.0F};
+    const Vec3 way = {.x = 3.21F, .y = -24.9F, .z = -1.02F};
+    const Scare scare = unpackScare(packScare({.kind = Scare::Dead, .place = from + way}, from), from);
+    CHECK(scare.kind == Scare::Dead);
+    CHECK(scare.place.distance(from + way) < 0.06F);
+    CHECK_EQUAL(packScare({.kind = Scare::Dead, .place = from + Vec3{.x = 26.0F}}, from), 0U);
+    CHECK_EQUAL(packScare({.kind = Scare::Nobody, .place = from}, from), 0U);
+    CHECK(unpackScare(0, from).kind == Scare::Nobody);
+}
+
+TEST(thePlayerTellsWhomTheyThreaten) {
+    startShop();
+    putPerson(6.0F);
+    putPerson(4.0F, 3.0F); /* beside the line of sight */
+    putPerson(14.0F);      /* on the street */
+    CHECK_EQUAL(shopFrames(30).scaredId, 0);
+    const PeerState told = shopFrames(30, PeerState::Aiming);
+    const Scare scare = unpackScare(told.scared, told.place());
+    CHECK(told.scaredId != 0);
+    CHECK(scare.kind == Scare::Threatened);
+    CHECK(scare.place.distance(told.place() + Vec3{.x = 6.0F}) < 0.1F);
+    CHECK_EQUAL(shopFrames(120).scaredId, told.scaredId); /* they do not calm down at once */
+    CHECK_EQUAL(shopFrames(400).scaredId, 0);
+}
+
+TEST(somebodyAfraidOrDeadIsToldToo) {
+    startShop();
+    const int32_t slot = putPerson(-5.0F);
+    things[slot].isCowering = true;
+    PeerState told = shopFrames(30);
+    CHECK(unpackScare(told.scared, told.place()).kind == Scare::Afraid);
+    things[slot].health = 0;
+    told = shopFrames(30);
+    CHECK(unpackScare(told.scared, told.place()).kind == Scare::Dead);
+    robbery.setMission(true); /* then they are those of the host */
+    CHECK_EQUAL(shopFrames(30).scaredId, 0);
+}
+
+TEST(theClerkHereIsAfraidOfAFriend) {
+    startShop();
+    const int32_t clerk = putPerson(6.5F);
+    const int32_t customer = putPerson(-4.0F);
+    const PeerState heard = friendFrightens(5.0F);
+    PeerState told = shopFrames(60, 0, &heard);
+    CHECK(things[clerk].isCowering);
+    CHECK(!things[customer].isCowering);
+    CHECK_EQUAL(cowerCalls, 1);
+    CHECK_EQUAL(told.scaredId, 0); /* or both consoles would go on with it for ever */
+    told = shopFrames(300);
+    CHECK(!things[clerk].isCowering); /* it is over */
+    CHECK_EQUAL(stopped, 1);
+    CHECK_EQUAL(told.scaredId, 0);
+}
+
+/* The game here needs them for a robbery of its own. */
+TEST(bothFriendsRobTheSameShop) {
+    startShop();
+    const int32_t clerk = putPerson(6.0F);
+    const PeerState heard = friendFrightens(6.0F);
+    shopFrames(60, 0, &heard);
+    CHECK(things[clerk].isCowering);
+    const PeerState told = shopFrames(60, PeerState::Aiming, &heard);
+    CHECK(!things[clerk].isCowering);
+    CHECK_EQUAL(stopped, 1);
+    CHECK_EQUAL(cowerCalls, 1);
+    CHECK(unpackScare(told.scared, told.place()).kind == Scare::Threatened);
+}
+
+TEST(whoeverAFriendKillsIsDeadHereToo) {
+    startShop();
+    const int32_t clerk = putPerson(6.0F);
+    const int32_t other = putPerson(7.5F);
+    const PeerState heard = friendFrightens(6.0F, Scare::Dead);
+    shopFrames(120, 0, &heard);
+    CHECK_EQUAL(things[clerk].health, 0);
+    CHECK(things[other].health > 0);
+    flags[clerk] = 0; /* the game takes the body away */
+    shopFrames(120, 0, &heard);
+    CHECK(things[other].health > 0);
+}
+
+TEST(aFriendFrightensNobodyInAMission) {
+    startShop();
+    putPerson(6.0F);
+    const PeerState heard = friendFrightens(6.0F);
+    robbery.setMission(true);
+    shopFrames(60, 0, &heard);
+    CHECK_EQUAL(cowerCalls, 0);
+    robbery.setMission(false);
+    shopFrames(60, 0, &heard);
+    CHECK_EQUAL(cowerCalls, 1);
+    robbery.leave();
+    CHECK_EQUAL(stopped, 1);
 }
 
 TEST(whoeverTheHostForgetsIsGone) {

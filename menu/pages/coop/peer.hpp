@@ -39,8 +39,8 @@ struct PeerState {
     int16_t aim[3]; /* where they aim or shot last, in centimetres from them */
     uint16_t foe;   /* somebody on the streets whom they fight, by the id there, or 0 */
     uint8_t leader; /* only said by the host: whose streets those on foot have, by the number of the player */
-    uint8_t unused1;
-    uint16_t unused2[2];
+    uint8_t scaredId; /* somebody in a building whom they frighten, see robbery.hpp: a number of their own, or 0 */
+    uint32_t scared;  /* how and where, see packScare. One after the other, when there are more */
 
     static constexpr uint8_t nobody = 0xff;
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */
@@ -54,6 +54,18 @@ struct PeerState {
 };
 
 static_assert(sizeof(PeerState) == 128, "tools/coop_friend.py has the same");
+
+/* Somebody who is frightened, and where they are. */
+struct Scare {
+    enum Kind : uint8_t { Nobody, Threatened, Afraid, Dead };
+
+    Kind kind = Nobody;
+    ol::Vec3 place;
+};
+
+/* To 5 centimetres, as seen from the player. 0 for nobody, and when they are too far away. */
+uint32_t packScare(const Scare &scare, const ol::Vec3 &from);
+Scare unpackScare(uint32_t packed, const ol::Vec3 &from);
 
 struct OwnLook {
     const char *name;
