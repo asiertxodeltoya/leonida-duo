@@ -154,7 +154,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
 - Handles are used again. Look whether an entity is still there in every frame, and never keep one over a loading
   screen: `forget()` is for when the game removed everything, `leave()` for when you have to do it.
 - `insideSeatCount()` counts the driver, whose seat is -1. The last seat is the count minus two.
-- People in buildings are never copied: a robbery needs the own person of each game. Tell what happens to them instead.
+- People in buildings are only copied for friends who are in there together, see `SharedRoom`: a robbery needs the own
+  person of a game. Whoever is alone in there has those of their own console.
 - For a parked vehicle, the game has no list of who sits in it. That means nobody, and not that a seat is taken.
 - The number for the bank can include the cash. Look at the lines `[loot]` before you add both.
 - D-pad Left of a passenger is how the game lets them take the wheel, and it throws the driver out. `passenger` hides

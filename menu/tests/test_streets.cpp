@@ -1048,12 +1048,36 @@ TEST(thePeopleInAShopAreTheOwnOnes) {
     guestFrames(&street, 5);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
 
-    crowd.setMission(true); /* whoever is in there then belongs to the mission of the host */
+    crowd.shareRooms(true); /* as in a mission of the host, or when both are in there */
     guestFrames(&street, 120);
     CHECK_EQUAL(countOf(EntityKind::Person, atTheCounter), 0);
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
     CHECK(People::count > calls);
-    crowd.setMission(false);
+    crowd.shareRooms(false);
+    guestFrames(&street, 5);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+}
+
+/* Somebody may have died there before the player came. */
+TEST(theDeadInASharedShopLieThere) {
+    startGuest();
+    test::put(
+        menu::natives::interiorAt, +[](NativeContext *context) {
+            Vec3 asked;
+            std::memcpy(&asked, context->args, sizeof asked);
+            context->result[0].i = asked.x > fake::playerPosition.x ? 7 : 0;
+        });
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person), lookOf(2, StreetLook::Person)};
+    StreetMove moves[] = {moveOf(1, 9.0F), moveOf(2, -5.0F)};
+    moves[0].flags = moves[1].flags = StreetMove::Dead;
+    const Street street = streetWith(looks, moves);
+    guestFrames(&street, 120);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    crowd.shareRooms(true);
+    guestFrames(&street, 120);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
+    CHECK_EQUAL(Person(findOnly(EntityKind::Person).handle()).health(), 0);
+    crowd.shareRooms(false);
 }
 
 /* --- Robbing together --- */
@@ -1184,6 +1208,32 @@ TEST(bothFriendsRobTheSameShop) {
     CHECK_EQUAL(stopped, 1);
     CHECK_EQUAL(cowerCalls, 1);
     CHECK(unpackScare(told.scared, told.place()).kind == Scare::Threatened);
+}
+
+/* The clerk is a copy of the one on the console of a friend, who has to hear of it. */
+TEST(aCopyIsThreatenedForAFriend) {
+    startShop();
+    crowd.forget();
+    crowd.shareRooms(true);
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person), lookOf(2, StreetLook::Person)};
+    StreetMove moves[] = {moveOf(1, 6.0F), moveOf(2, -6.0F)};
+    moves[1].flags = StreetMove::Cowering;
+    const Street street = streetWith(looks, moves);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
+    CHECK_EQUAL(shopFrames(30, PeerState::Aiming).scaredId, 0); /* not one of the game */
+    robbery.setCopies(&crowd);
+    CHECK_EQUAL(shopFrames(30).scaredId, 0); /* the friend knows who cowers there */
+    const PeerState told = shopFrames(30, PeerState::Aiming);
+    const Scare scare = unpackScare(told.scared, told.place());
+    CHECK(scare.kind == Scare::Threatened);
+    CHECK(scare.place.distance(told.place() + Vec3{.x = 6.0F}) < 0.5F);
+    const int32_t before = cowerCalls;
+    const PeerState heard = friendFrightens(6.0F);
+    shopFrames(60, 0, &heard);
+    CHECK_EQUAL(cowerCalls, before); /* that comes with the copies */
+    robbery.forget();
+    crowd.forget();
 }
 
 TEST(whoeverAFriendKillsIsDeadHereToo) {
@@ -1928,6 +1978,96 @@ TEST(theHostSeesTheStreetsOfTheDriver) {
     CHECK(crowdCar() == there);
     CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1); /* that of the guest is too far away to be seen */
     CHECK_EQUAL(said<StreetMessage>().street.total, 2);
+}
+
+namespace {
+
+/* All within 12 metres of the player is the same shop. */
+void openShop() {
+    test::put(
+        menu::natives::interiorAt, +[](NativeContext *context) {
+            Vec3 asked;
+            std::memcpy(&asked, context->args, sizeof asked);
+            context->result[0].i = asked.distance(fake::playerPosition) < 12.0F ? 7 : 0;
+        });
+}
+
+} // namespace
+
+/* They may be in the middle of a robbery there. */
+TEST(theHostHasThePeopleOfAGuestWhoWasInTheShopFirst) {
+    playOnline("Be the host", 0);
+    test::putRest(needs<menu::natives::pedDriveAround, menu::natives::pedWander>);
+    putPerson(6.0F);
+    PlayerMessage alone = {};
+    alone.player = alexAt(-3.0F, 0);
+    for (int32_t i = 0; i < 60; i++) {
+        deliver(alone, 1);
+        test::frame();
+    }
+    CHECK_EQUAL(said<StreetMessage>().player.leader, 0);
+    CHECK_EQUAL(said<StreetMessage>().player.visit(), 0U);
+
+    openShop();
+    alone.player.flags |= 60U << PeerState::visitShift;
+    const StreetLook looks[] = {lookOf(idsOfEach + 1, StreetLook::Person), lookOf(idsOfEach + 2, StreetLook::Person)};
+    StreetMove moves[] = {moveOf(idsOfEach + 1, 7.0F), moveOf(idsOfEach + 2, -7.0F)};
+    moves[1].flags = StreetMove::Dead;
+    StreetMessage leading = {};
+    leading.player = alone.player;
+    leading.street = streetWith(looks, moves);
+    for (int32_t i = 0; i < 20; i++) {
+        deliver(alone, 1);
+        test::frame();
+    }
+    for (int32_t i = 0; i < 300; i++) {
+        deliver(leading, 1);
+        test::frame();
+    }
+    CHECK_EQUAL(said<PlayerMessage>().player.leader, 1);
+    CHECK(said<PlayerMessage>().player.visit() > 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 0); /* the own clerk went */
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 3);   /* the guest, and both of their shop */
+}
+
+TEST(theHostKeepsTheOwnPeopleWhenAGuestComesIn) {
+    playOnline("Be the host", 0);
+    openShop();
+    const int32_t clerk = putPerson(6.0F);
+    PlayerMessage alone = {};
+    alone.player = alexAt(-3.0F, 0);
+    for (int32_t i = 0; i < 300; i++) {
+        alone.player.flags = PeerState::Alive | (i > 200 ? 1U << PeerState::visitShift : 0U);
+        deliver(alone, 1);
+        test::frame();
+    }
+    CHECK_EQUAL(said<StreetMessage>().player.leader, 0);
+    CHECK(flags[clerk] != 0);
+}
+
+TEST(aGuestHasThePeopleOfTheHostInAShop) {
+    playOnline("Join the host", 1);
+    test::putRest(needs<menu::natives::pedDriveAround, menu::natives::pedWander>);
+    openShop();
+    const int32_t clerk = putPerson(6.0F);
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person)};
+    const StreetMove moves[] = {moveOf(1, 7.0F)};
+    StreetMessage message = {};
+    message.player = alexAt(-20.0F, 0); /* outside */
+    message.street = streetWith(looks, moves);
+    for (int32_t i = 0; i < 300; i++) {
+        deliver(message, 0);
+        test::frame();
+    }
+    CHECK(flags[clerk] != 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 1);
+    message.player = alexAt(-5.0F, 0);
+    for (int32_t i = 0; i < 300; i++) {
+        deliver(message, 0);
+        test::frame();
+    }
+    CHECK_EQUAL(countOf(EntityKind::Person, ofStreet), 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2); /* the host, and the clerk of the host */
 }
 
 TEST(theStreetsStayThoseOfTheHostInAMission) {

@@ -16,6 +16,8 @@ struct PeerState {
         Crouching = 1U << 6U,
     };
 
+    static constexpr uint32_t visitShift = 16; /* above it in the flags: for how many seconds they are in a building */
+
     float position[3];
     float velocity[3];
     float forward[2];
@@ -46,6 +48,7 @@ struct PeerState {
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */
 
     [[nodiscard]] bool is(Flags flag) const { return (flags & flag) != 0; }
+    [[nodiscard]] uint32_t visit() const { return flags >> visitShift; }
     [[nodiscard]] ol::Vec3 place() const { return {.x = position[0], .y = position[1], .z = position[2]}; }
     [[nodiscard]] ol::Vec3 way() const { return {.x = velocity[0], .y = velocity[1], .z = velocity[2]}; }
 

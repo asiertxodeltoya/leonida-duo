@@ -83,7 +83,7 @@ void Crowd::read(const Street &news) {
         }
         extra->place = place;
         extra->way = way;
-        extra->isInside = !isMission_ && move.vehicle == 0 && isInBuilding(place);
+        extra->isInside = move.vehicle == 0 && isInBuilding(place);
     }
     for (int32_t i = 0; i < news.lookCount; i++) {
         const StreetLook &look = news.looks[i];
@@ -123,7 +123,7 @@ void Crowd::clearStreet(EntityKind kind) {
         const bool isWanted = entity.isStreetLife() &&
                               (kind == EntityKind::Vehicle
                                    ? isTraffic(entity)
-                                   : isPasserby(entity) && (isMission_ || !isInBuilding(objectPosition(object))));
+                                   : isPasserby(entity) && (areRoomsShared_ || !isInBuilding(objectPosition(object))));
         if (isWanted && entity.remove()) {
             left--;
         }
@@ -144,7 +144,7 @@ void Crowd::lookForBuilding() {
     }
     untilLook_ = each;
     const Player player = Player::current();
-    if (isMission_ || player.vehicle()) {
+    if (areRoomsShared_ || player.vehicle()) {
         atBuildingFor_ = 0.0F;
         insideFor_ = 0.0F;
         return;
@@ -293,10 +293,12 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
     beginFade(*extra);
 }
 
+/* Whoever lies dead on the street is left out. But in a building the player may look for them. */
 bool Crowd::isMissing(const Extra &extra) const {
     constexpr float soon = 1.0F; /* seconds: the others may be gone already */
-    return extra.move.id != 0 && extra.look.kind != 0 && !extra.entity && !extra.isTaken && !extra.isInside && extra.silence <= soon &&
-           !extra.move.is(StreetMove::Dead) && !isRefused(extra.look.model);
+    const bool isLeftOut = extra.isInside ? !areRoomsShared_ : extra.move.is(StreetMove::Dead);
+    return extra.move.id != 0 && extra.look.kind != 0 && !extra.entity && !extra.isTaken && !isLeftOut &&
+           extra.silence <= soon && !isRefused(extra.look.model);
 }
 
 /* The game makes one vehicle after the other. So the models of the next ones load meanwhile, the nearest first. */
@@ -642,7 +644,7 @@ void Crowd::update(const Street *news, List<const Person> players) {
             fadeIn(extra);
             drive(extra);
         } else {
-            if (extra.isInside) {
+            if (extra.isInside && !areRoomsShared_) {
                 extra.entity.remove(); /* they went in, where the own ones are */
                 continue;
             }

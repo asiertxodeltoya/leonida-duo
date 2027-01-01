@@ -126,6 +126,9 @@ static_assert(sizeof(PlayerMessage) == 952, "tools/coop_friend.py has the same")
 /* Such as a shop. Without the native, nowhere is. */
 bool isInBuilding(const ol::Vec3 &place);
 
+/* A number for the building there, or 0. Only this console knows it by that number. */
+int32_t buildingAt(const ol::Vec3 &place);
+
 /* Where the front and the right side of something point. */
 struct StreetTurn {
     ol::Vec3 forward;

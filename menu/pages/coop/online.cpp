@@ -49,6 +49,8 @@ Person shielded; /* the player, whom those who stand for the friends cannot hurt
 uint32_t shieldedAt; /* the frame in which the game was last told */
 Lead lead;           /* whose streets are here */
 HostLead hostLead;   /* only on the console of the host */
+Visit visit;         /* of the player here, in a building */
+SharedRoom room;     /* while the streets are those of another one */
 Shepherd shepherd;   /* while others have those of this console */
 Crowd crowd;         /* while they are those of another one */
 uint32_t streetNumbers[mostPlayers]; /* of the last message with the streets, from each player */
@@ -175,6 +177,8 @@ void leaveFriends() {
     marks.hideFriends();
     marks.stopSharing();
     lead.forget();
+    visit.forget();
+    room.forget();
     hostLead.forget();
     isOnMission = false;
     vehicleToldFor = 0.0F;
@@ -448,6 +452,41 @@ void updateHostLead() {
     const bool isHere = leader == 0 || friends[leader].isKnown();
     const float distance = leader == 0 ? 0.0F : Player::current().distanceTo(friends[leader].state().place());
     hostLead.update(rides, isHere ? distance : -1.0F, isOnMission);
+    const Player player = Player::current();
+    const int32_t building = buildingAt(player.position());
+    if (hostLead.leader() != 0 || isOnMission || !hasStreetsOfHost || building == 0 || player.vehicle()) {
+        return;
+    }
+    uint32_t longest = visit.seconds() + 1; /* they have to be there for clearly longer */
+    int32_t first = 0;
+    for (int32_t i = 1; i < mostPlayers; i++) {
+        const bool isInside = friends[i].isKnown() && !friends[i].state().is(PeerState::Riding) &&
+                              buildingAt(friends[i].state().place()) == building;
+        if (isInside && friends[i].state().visit() > longest) {
+            longest = friends[i].state().visit();
+            first = i;
+        }
+    }
+    if (first != 0) {
+        hostLead.joinGuest(first);
+        log("[street] a guest was in this building first");
+    }
+}
+
+/* Whoever makes the streets may be in a building, and the player with them. */
+void updateRoom() {
+    const Friend &leader = friends[lead.leader()];
+    const Player player = Player::current();
+    if (!leader.isKnown() || !player || Player::isTeleporting()) {
+        room.forget();
+        return;
+    }
+    const Vec3 place = leader.state().place();
+    room.update({
+        .own = player.vehicle() ? 0 : buildingAt(player.position()),
+        .theirs = leader.state().is(PeerState::Riding) ? 0 : buildingAt(place),
+        .distance = player.distanceTo(place),
+    });
 }
 
 bool isOwnLead() {
@@ -507,6 +546,8 @@ void sendOwnState() {
     if (const int32_t own = ownPlayer(); own >= 0 && own < mostPlayers) {
         rides[own] = ride;
     }
+    visit.update(player.vehicle() ? 0 : buildingAt(player.position()));
+    state.flags |= visit.seconds() << PeerState::visitShift;
     updateHostLead();
     state.leader = static_cast<uint8_t>(hostLead.leader());
     static OwnVehicle vehicle;
@@ -690,6 +731,7 @@ void robTogether() {
         return;
     }
     robbery.setMission(isHostOnMission());
+    robbery.setCopies(room.isShared() && crowd.isShown() ? &crowd : nullptr);
     robbery.update();
 }
 
@@ -732,14 +774,17 @@ void updateStreets() {
         lead.update(wanted);
     }
     if (isOwnLead()) {
+        room.forget();
         crowd.release();
         shareStreets();
     } else {
         shepherd.forget();
         if (hasStreetsOfHost && areKnown(needs<Crowd::needs>)) {
-            crowd.setMission(isHostOnMission());
+            updateRoom();
+            crowd.shareRooms(isHostOnMission() || room.isShared());
             crowd.update(street, playersHere());
         } else {
+            room.forget();
             crowd.leave();
         }
     }
@@ -980,6 +1025,8 @@ const Feature onlineFeature = {
                 number = 0;
             }
             lead.forget();
+            visit.forget();
+            room.forget();
             isOnMission = false;
             vehicleToldFor = 0.0F;
             for (uint16_t &each : harmDone) {

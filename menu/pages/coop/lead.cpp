@@ -54,6 +54,52 @@ void HostLead::update(List<const Ride> rides, float distance, bool isOnMission) 
     }
 }
 
+void Visit::update(int32_t building) {
+    constexpr float aMoment = 20.0F; /* seconds */
+    if (building != 0 && building == building_) {
+        inside_ += frameSeconds();
+        outside_ = 0.0F;
+    } else if (building != 0) {
+        *this = {};
+        building_ = building;
+    } else if (building_ != 0) {
+        outside_ += frameSeconds();
+        if (outside_ > aMoment) {
+            forget();
+        }
+    }
+}
+
+uint32_t Visit::seconds() const {
+    constexpr float most = 65000.0F; /* as there are 16 bits for it */
+    const float seconds = inside_ < most ? inside_ : most;
+    return building_ != 0 ? static_cast<uint32_t>(seconds) + 1 : 0;
+}
+
+void SharedRoom::update(const Seen &seen) {
+    constexpr float near = 25.0F;    /* metres, for somebody who may go in next */
+    constexpr float gone = 60.0F;    /* metres: nobody knows what goes on in there any more */
+    constexpr float aMoment = 20.0F; /* seconds */
+    const int32_t before = building_;
+    const bool isOther = seen.own != 0 && seen.own != building_;
+    if (seen.distance > gone || isOther) {
+        building_ = 0;
+    }
+    const bool isTogether = seen.own != 0 ? seen.theirs == seen.own : seen.distance < near;
+    if (seen.theirs != 0 && isTogether && seen.distance <= gone) {
+        building_ = seen.theirs;
+    }
+    outside_ = building_ != 0 && seen.own == 0 && seen.theirs != building_ ? outside_ + frameSeconds() : 0.0F;
+    if (outside_ > aMoment) {
+        building_ = 0;
+        outside_ = 0.0F;
+    }
+    if ((before == 0) != (building_ == 0)) {
+        log(building_ != 0 ? "[street] the people in the building are those of a friend"
+                           : "[street] the people in buildings are the own ones again");
+    }
+}
+
 void Lead::update(int32_t wanted) {
     constexpr float longEnough = 0.5F; /* seconds */
     since_ = wanted == next_ ? since_ + frameSeconds() : 0.0F;

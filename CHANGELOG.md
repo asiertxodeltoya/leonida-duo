@@ -4,6 +4,50 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.0
+
+The work of jorcer05, on the branch `same-people`, on top of 0.11.0. The messages have a new number in them, so all
+consoles need this version.
+
+**What:** friends who are in a building together see the same people there, and the same dead.
+
+**Why:** two friends robbed a bank with 0.11.0, and did not see the same people, nor those whom the other one had killed.
+The log of the guest says why: of four people whom the friend frightened, one had somebody within 4 metres on the other
+console, and for three `nobody is there on this console`. Each game puts its own people into a bank, in places of its own.
+
+**How:** the console of whoever goes in first makes the people in there.
+
+- `SharedRoom` in `lead` says when the people in a building are copies of those of another console, as it was in a mission
+  of the host already. It begins when the one who makes the streets is in there and the player comes within 25 metres, so
+  the own people are gone before the player is inside. It ends when one of them is more than 60 metres away, goes into
+  another building, or when both are outside for 20 seconds.
+- Whoever is in a building alone has people of their own there, as since 0.10.3.
+- When the host comes into a building where a guest was first, they get the streets of that guest, as after a ride
+  (`HostLead::joinGuest`). Each player tells for how many seconds they are in a building, in the upper half of
+  `PeerState::flags`. A few steps outside do not count.
+- Whoever lies dead in there is made too, also when they died before the player came.
+- `robbery` tells when the player aims at a copy, and the console with the real one frightens them. What the player does to
+  a copy counts there as on the street.
+
+**Tests:** 7 new ones: two in `test_lead.cpp`, and five in `test_streets.cpp`, three of which go through the page Online.
+Without the joining, the sharing, the dead or the copies in `robbery`, they fail. All pass: 1168 of the menu, and all of
+`test-base`, `test-docs`, `texts-check` and `number-types`.
+
+**Console:** not tried yet. Go into a shop and a bank together, once the host first and once the guest. Look at whether
+both see the same people, and the same dead. `[street] the people in the building are those of a friend` is in the log of
+one of them, and `[street] a guest was in this building first` in that of the host.
+
+**Open:**
+
+- The game of whoever went in first has the robbery. Whether the clerk gives the money when only the other one aims is not
+  known. They may have to do the aiming.
+- When the second one goes in, the people there change once. That may be seen through a window.
+- A body lies in the same place, but not in the same pose.
+- Two guests in a building without the host have people of their own each, as before.
+- Hands up are still shown as cowering. In the bank the log had `[rob] they do 1 5 46 113 114 116 119 164`, and later 141,
+  233 and 447.
+- Doors of buildings that a friend opens stay shut for the others. That is the next task.
+
 ## 0.11.0
 
 On the branch `rob-together`, on top of `try-0.10.2`. `PeerState` has two new fields, so all consoles need this version.

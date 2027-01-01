@@ -3,9 +3,12 @@
 #include "coop/peer.hpp"
 #include "ol/nearby.hpp"
 
-/* Robbing a place together. In buildings each console has people of its own, as a robbery is between the game and the
- * one behind the counter there. So each one tells whom its player frightens, and the others frighten their own person in
- * the same place. Whoever aims at theirs as well robs them in their own game, and the money is split as always. */
+class Crowd;
+
+/* Robbing a place together. A robbery is between the game and the one behind the counter. Friends who are in there
+ * together have the people of one console, see SharedRoom, and the others tell it whom they threaten. Before that, each
+ * console has people of its own: it tells whom its player frightens, and the others frighten their own person in the
+ * same place. The money is split as always. */
 class Robbery {
   public:
     /* Before the state is sent. The rest of it has to be there already. */
@@ -16,6 +19,10 @@ class Robbery {
 
     /* Call both in every frame. During a mission of the host, the people in buildings are theirs. */
     void setMission(bool on) { isMission_ = on; }
+
+    /* Those in the building are copies of the people of a friend, or nullptr when they are the own ones. Then the
+     * friend is told whom the player threatens, and the rest comes with the copies. */
+    void setCopies(const Crowd *copies) { copies_ = copies; }
     void update();
 
     /* Lets go of all whom it frightened. */
@@ -75,5 +82,6 @@ class Robbery {
     float untilWatch_ = 0.0F;
     uint32_t doing_ = 0; /* what the threatened one did last, as one number */
     int32_t lines_ = 0;  /* about that, in the log */
+    const Crowd *copies_ = nullptr;
     bool isMission_ = false;
 };

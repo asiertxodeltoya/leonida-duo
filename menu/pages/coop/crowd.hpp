@@ -13,8 +13,9 @@ class Crowd {
      * stand for each player here, also the one of this console. */
     void update(const Street *news, ol::List<const ol::Person> players);
 
-    /* Whether the host plays a mission. Then the people in buildings are those of the host too. */
-    void setMission(bool on) { isMission_ = on; }
+    /* Whether the people in buildings are those of the other console too: in a mission of the host, and when the player
+     * goes into a building together with whoever makes the streets, see SharedRoom. */
+    void shareRooms(bool on) { areRoomsShared_ = on; }
 
     /* Takes all of them out of the world, and gives the streets back to the game. */
     void leave();
@@ -77,7 +78,7 @@ class Crowd {
         float fallen = 0.0F;    /* seconds since they died only here */
         bool isDown = false;    /* as they died on the console of the host */
         bool isCowering = false;
-        bool isInside = false; /* of a building, where each console has people of its own */
+        bool isInside = false; /* of a building, where each console may have people of its own */
         bool isTaken = false; /* the player drives away with it */
         float fading = -1.0F; /* seconds since it began to appear, or below 0 once it is all there */
     };
@@ -132,7 +133,7 @@ class Crowd {
     float untilLook_ = 0.0F;
     float atBuildingFor_ = 0.0F; /* seconds for which the player still counts as at one */
     float insideFor_ = 0.0F;     /* seconds that the player is in one */
-    bool isMission_ = false;
+    bool areRoomsShared_ = false;
     bool isKnown_ = false;
     bool isShown_ = false;
 };

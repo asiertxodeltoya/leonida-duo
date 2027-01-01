@@ -91,3 +91,47 @@ TEST(theStreetsOfADriverStayWhenSomebodyGetsOut) {
     lead.update(together, 0.0F, true);
     CHECK_EQUAL(lead.leader(), 0);
 }
+
+TEST(aFewStepsOutsideAreStillTheSameVisit) {
+    test::start();
+    Visit visit;
+    const auto stay = [&visit](int32_t building, int32_t frames) {
+        for (int32_t i = 0; i < frames; i++) {
+            test::frame();
+            visit.update(building);
+        }
+        return visit.seconds();
+    };
+    CHECK_EQUAL(stay(0, 10), 0U);
+    CHECK_EQUAL(stay(7, 1), 1U);
+    const uint32_t before = stay(7, 300);
+    CHECK(before > 3);
+    CHECK_EQUAL(stay(0, 100), before);
+    CHECK(stay(7, 300) > before);
+    CHECK_EQUAL(stay(8, 1), 1U); /* another one */
+    CHECK_EQUAL(stay(0, 2000), 0U);
+}
+
+TEST(aRoomIsSharedUntilOneOfThemIsGone) {
+    test::start();
+    SharedRoom room;
+    const auto see = [&room](const SharedRoom::Seen &seen, int32_t frames = 1) {
+        for (int32_t i = 0; i < frames; i++) {
+            test::frame();
+            room.update(seen);
+        }
+        return room.isShared();
+    };
+    CHECK(!see({.own = 7, .theirs = 0, .distance = 5.0F}));  /* they pass by outside */
+    CHECK(!see({.own = 7, .theirs = 8, .distance = 20.0F})); /* next door */
+    CHECK(!see({.own = 0, .theirs = 7, .distance = 40.0F}));
+    CHECK(see({.own = 0, .theirs = 7, .distance = 10.0F})); /* the player may go in next */
+    CHECK(see({.own = 7, .theirs = 7, .distance = 10.0F}));
+    CHECK(see({.own = 7, .theirs = 0, .distance = 30.0F}, 2000)); /* they wait outside */
+    CHECK(see({.own = 0, .theirs = 0, .distance = 5.0F}, 100));
+    CHECK(!see({.own = 0, .theirs = 0, .distance = 5.0F}, 2000));
+    CHECK(see({.own = 7, .theirs = 7, .distance = 50.0F}));
+    CHECK(!see({.own = 7, .theirs = 0, .distance = 70.0F}));
+    CHECK(see({.own = 7, .theirs = 7, .distance = 5.0F}));
+    CHECK(!see({.own = 8, .theirs = 7, .distance = 5.0F}));
+}

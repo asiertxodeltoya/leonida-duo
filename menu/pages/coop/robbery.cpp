@@ -2,6 +2,7 @@
 
 #include "common/tasks.hpp"
 #include "coop/companion.hpp"
+#include "coop/crowd.hpp"
 #include "coop/street.hpp"
 #include "ol/nearby.hpp"
 #include "ol/world.hpp"
@@ -13,8 +14,9 @@ namespace {
 constexpr float eachLook = 0.1F; /* seconds */
 constexpr float patience = 3.0F; /* seconds without a word about somebody */
 
-/* Somebody of the game itself, in a building. Whoever belongs to a mission or to a menu is left alone. */
-Person personInside(uintptr_t object, const Vec3 &near, float reach) {
+/* Somebody of the game itself, in a building, or one of the copies. Whoever belongs to a mission or to a menu is left
+ * alone. */
+Person personInside(uintptr_t object, const Vec3 &near, float reach, const Crowd *copies = nullptr) {
     if (isRemoved(object)) {
         return {};
     }
@@ -23,6 +25,9 @@ Person personInside(uintptr_t object, const Vec3 &near, float reach) {
         return {};
     }
     const Person person(Entity::of(object).handle());
+    if (copies) {
+        return person && copies->idOf(person) != 0 ? person : Person();
+    }
     return person && person != Player::current() && person.isStreetLife() && person.isOut() ? person : Person();
 }
 
@@ -115,7 +120,7 @@ void Robbery::look(const PeerState &state) {
     Person aimedAt;
     float nearest = reach;
     for (const uintptr_t object : EntityList(EntityKind::Person)) {
-        const Person person = personInside(object, state.place(), reach);
+        const Person person = personInside(object, state.place(), reach, copies_);
         if (!person) {
             continue;
         }
@@ -126,8 +131,8 @@ void Robbery::look(const PeerState &state) {
             aimedAt = person;
             nearest = ahead;
         }
-        /* Whoever is afraid because of a friend is told by that friend, or it would never end. */
-        if (!isEcho(person) && (!isAlive || isAfraid(person))) {
+        /* Whoever is afraid because of a friend is told by that friend, or it would never end. So are the copies. */
+        if (!copies_ && !isEcho(person) && (!isAlive || isAfraid(person))) {
             remember(person, isAlive ? Scare::Afraid : Scare::Dead);
         }
     }
@@ -264,7 +269,7 @@ void Robbery::update() {
     constexpr float eachSearch = 0.5F;  /* seconds */
     constexpr float remembers = 20.0F;  /* seconds: meanwhile their fear is still not that of the player here */
     const Player player = Player::current();
-    const bool canAct = player && !isMission_ && !Player::isTeleporting() && !isInCutscene();
+    const bool canAct = player && !isMission_ && !copies_ && !Player::isTeleporting() && !isInCutscene();
     const float seconds = frameSeconds();
     for (Echo &echo : echoes_) {
         if (echo.id == 0) {

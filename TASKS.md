@@ -10,7 +10,7 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Whoever drives makes the traffic, not always the host | jorcer05 | `lead` (new), `street`, `shepherd`, `crowd`, `garage` | in 0.10.0, driving works on a console with the pretend host; so does getting out with 0.10.1; not tried with a real friend |
 | Money and police together | A | `loot`, `chase` | played on two consoles with 0.7.2, see below |
 | Robbing a place together | A | `robbery` | in 0.11.0, not tried on a console yet; hands up is open |
-| The same people for all in a building: the console of whoever goes in first makes them | jorcer05 | `lead`, `crowd`, `shepherd`, `robbery` | being made on `same-people`, on top of 0.11.0 |
+| The same people for all in a building: the console of whoever goes in first makes them | jorcer05 | `lead`, `crowd`, `shepherd`, `robbery` | in 0.12.0, not tried on a console yet |
 | Doors of buildings that a friend opens | jorcer05 | `doors` (new) | next, after the one above: how they swing is not known yet |
 | Friends and one waypoint on the map | A | `marks` | in 0.8.0, not tried on a console yet |
 | All of OpenLeonidaMenu, with buttons of its own | A | not there: `menu/tree`, `menu/common`, `base/core` | in 0.9.0, not tried on a console yet |
@@ -47,4 +47,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Trains lie in a heap, and cars change when somebody gets out | 0.10.0 | jorcer05: put right in 0.10.1, the trains were not looked at again |
 | The host may not get the star for what a guest did | 0.9.2 | A, see 0.9.2 |
 | One of two friends sees nobody in a place that they want to rob | 0.10.2 | A, see 0.10.3 and 0.11.0: not tried on a console yet |
+| Friends see other people in a bank, and not those whom the other one killed | 0.11.0 | jorcer05, see 0.12.0: not tried on a console yet |
+| Doors of a bank that a friend opens stay shut | 0.11.0 | jorcer05 |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |
