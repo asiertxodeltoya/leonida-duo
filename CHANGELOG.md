@@ -47,6 +47,12 @@ one of them, and `[street] a guest was in this building first` in that of the ho
 - Hands up are still shown as cowering. In the bank the log had `[rob] they do 1 5 46 113 114 116 119 164`, and later 141,
   233 and 447.
 - Doors of buildings that a friend opens stay shut for the others. That is the next task.
+- If a building counts as more than one for the game, such as a bank with its vault, the sharing may end between them.
+  Then the log says `the people in buildings are the own ones again` while both are still in there.
+
+**Review:** read and built on the other computer, as the branch `try-0.12.0`, without a change to the code. All tests pass
+there too, and so does the connection with `coop_friend.py`. Without the joining, the sharing, the dead and the copies in
+`robbery`, 11 checks fail. A prerelease for both to play, not in `main` yet.
 
 ## 0.11.0
 
@@ -76,8 +82,10 @@ message to the clerk and back. Without the rule about friends, without letting g
 without the one about missions, they fail. All pass: 1161 of the menu, 722 of the base, 194 of the loader, 20 of the
 hidden parts, 50 of the tools, the examples of the docs and the number types.
 
-**Console:** not tried yet, and neither is 0.10.3, which this needs: it loaded, but nobody was in a shop with it. With a
-single console: `python tools/coop_friend.py <address> <code> --robs`, and stand in a shop, facing the counter.
+**Console:** two friends robbed a bank with it, and both had people in there, so 0.10.3 works. But they were not the same
+people, see 0.12.0. The log of the host has `one here does the same` 5 times, and `nobody is there` 8 times. The one whom the host threatened did `5 46 119`, and once `439` too. Money went from one to the other: `got 60`,
+and then `changed by 120, from friends 60`. Such a sum is not split again, so if the other 60 were earned by the host at
+the same moment, the friend got nothing of them. With a single console: `python tools/coop_friend.py <address> <code> --robs`, and stand in a shop, facing the counter.
 
 **Open:**
 
