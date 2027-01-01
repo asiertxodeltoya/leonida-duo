@@ -6,7 +6,8 @@ a computer. "Console" means a real PS5: say whether a real friend was there or `
 
 ## 0.12.4
 
-On the branch `clerk-stays`, on top of 0.12.3.
+From the branch `clerk-stays`, on top of 0.12.3. With it, all since 0.9.2 is in `main`: pull requests 4, 5, 6 and 7, and
+what came between them. The repository is public from here on.
 
 **What:** whoever comes second into a shop keeps their own clerk until all the people of the other console are there.
 When both consoles have somebody of the same kind, the own one plays the other.
@@ -39,7 +40,7 @@ ones now expect the own clerk to stay. They fail without `findDouble`, without t
 models again, and without the limit for those who vanish. All pass: 1179 of the menu, and all of `test-base`, `test-docs`,
 `texts-check` and `number-types`.
 
-**Console:** not tried yet.
+**Console:** it loads on a console with all natives found. What it changes in a shop is not tried yet.
 
 **Open:**
 

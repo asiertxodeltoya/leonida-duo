@@ -32,4 +32,4 @@ Each of us works on our own computer, on our own branch, and only what is tested
 - No game files, saves, addresses, codes or passwords in the repository.
 - Check a native's address with `base/tools/natives.py`, and what its arguments do, before the first try on a console.
 - Back up the save before trying something new on a console, and never delete anything there.
-- The project stays private until both agree to publish it.
+- The project is public since 0.12.4. Look at what you push: everybody can read it, and it stays in the history.

@@ -24,8 +24,8 @@ them only. The way there:
 3. Missions for all, with the same enemies and targets: not begun. **This is the big one.**
 4. Cutscenes together.
 
-It is a private repository until both friends agree to publish it. It is made for people who own the game, in story
-mode, and never for the official online mode.
+The repository is public since 0.12.4, so whatever gets pushed can be read by everybody, and stays in the history. It is
+made for people who own the game, in story mode, and never for the official online mode.
 
 ## How it works
 

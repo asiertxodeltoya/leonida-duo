@@ -8,6 +8,8 @@ own game and camera, or two on one console with two controllers.
 > run from the police together. The map shows your friends and has one waypoint for all. Missions are not shared yet.
 > Only for your own console and game, in story mode. Back up your save first.
 
+- **Download:** `leonida-duo.elf` from the [releases](https://github.com/asiertxodeltoya/leonida-duo/releases). All are
+  versions to try: the [changelog](CHANGELOG.md) tells what was seen on a console and what was not.
 - **Supported:** `PPSA01547` and `PPSA38500`, game version `01.003.001`.
 - **No server:** the consoles talk directly to each other, and never to PSN. See [LINK.md](base/docs/LINK.md).
 
