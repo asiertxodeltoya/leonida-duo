@@ -42,4 +42,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | New cars of the host pop up in front of a guest | 0.9.1 | jorcer05: 0.9.2 did not help on the screen, see 0.10.0 |
 | The game closed by itself, maybe as both menus change the looks | 0.9.1 | A, see 0.9.2 |
 | Trains lie in a heap, and cars change when somebody gets out | 0.10.0 | jorcer05: put right in 0.10.1, the trains were not looked at again |
+| The host may not get the star for what a guest did | 0.9.2 | A, see 0.9.2 |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |

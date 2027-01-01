@@ -22,6 +22,13 @@ change. All of `make test`, `texts-check` and `number-types` pass.
 
 **Console:** not tried yet. Look at a friend who changes on foot, while they walk, and in a vehicle.
 
+**Review of 0.10.0 to 0.10.2** (pull requests 4 and 5, read together by A): nothing found that speaks against trying them.
+All tests pass: 1152 of the menu, 722 of the base, 194 of the loader, 20 of the hidden parts, 50 of the tools, the
+examples of the docs and the number types. Simulated consoles connect as before, also with the new sizes. Taking out the
+change of the look, of the trains, of the streets when somebody gets out, or of the old message makes the new tests fail.
+
+It waits on the branch `try-0.10.2`, and not in `main`, until two real friends have played it.
+
 ## 0.10.1
 
 The work of jorcer05, on top of 0.10.0. All consoles need this version, as the messages changed.
@@ -207,6 +214,13 @@ friend stays away, look there first.
 
 **The console of the host with 0.9.1:** 411 of 411 natives, and three players at once. A friend was made again 5 times in
 40 seconds while they chose characters, and not once in 40 seconds after that.
+
+**Console, with 0.9.2:** three players and the pretend friend sat in one car for 75 seconds, a guest at the wheel, at up
+to 146 km/h. Nobody lost their seat, and nobody jumped. The host shared up to 84 people and vehicles. Each was told anew
+after 0.1 seconds on average, and 0.42 at worst.
+
+**Open, the police:** a guest hurt two people, and the log of the host says `stars like the others: 1`. But the host told
+0 stars to the others until the pretend friend left. It may have come just then, or the game did not take it.
 
 **Open, the game closed by itself once with 0.9.1.** Nobody was connected yet. The log ends without an error. The last
 rows used were "Be the host", and then "Who" on the page "Clothes & looks" of OpenLeonidaMenu, while a character from the
