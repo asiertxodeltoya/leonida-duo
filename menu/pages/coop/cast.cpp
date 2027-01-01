@@ -372,8 +372,6 @@ constexpr CatalogEntry storyCharacters[] = {
     person("Theo", "cs_theo"),
     person("Thiago", "cs_thiago"),
     person("Todd Bancroft", "cs_todd_bancroft"),
-    person("Tommy Caminos", "cs_thomas_kid"),
-    person("Tommy Caminos (Toddler)", "cs_thomas_toddler"),
     person("Tr1 Influencer", "cs_tr1_influencer"),
     person("Trailer Flipper", "cs_trailer_flipper"),
     person("Tub Drummer", "cs_tub_drummer"),

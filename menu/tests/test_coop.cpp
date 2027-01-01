@@ -1153,7 +1153,7 @@ TEST(tellsTheFriendsNameAndLook) {
     test::put(addresses::outfitFind, findOutfit);
     openOnline();
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (383)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::press(buttons::circle);
     test::press(buttons::circle);
@@ -1298,7 +1298,7 @@ void startWithLook() {
 void becomeIke() {
     openOnline();
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (383)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::press(buttons::circle);
     test::press(buttons::circle);
@@ -1351,7 +1351,7 @@ TEST(theLookIsOnlyForTheFriendsWhenTheyWant) {
     openOnline();
     CHECK(test::choose("See myself like that")); /* off */
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (383)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::frames(100);
     CHECK_EQUAL(Wear::count, 0);

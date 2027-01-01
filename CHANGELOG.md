@@ -4,6 +4,40 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.3
+
+On the branch `try-0.12.3`, on top of 0.12.2.
+
+**What:** whoever a friend aims at is the one who gets frightened, also the second time. Tommy is out of the list again.
+
+**Why:** tried on a console with 0.12.2 and the pretend friend, in a place with ten people:
+
+- 0.12.1 and 0.12.2 do tell the friend now that somebody cowers.
+- The first threat frightened the right one. The second threat at the same one, 8 seconds later, frightened somebody 2.2
+  metres away. `robbery` looked only for people whom nobody had frightened in the last 20 seconds.
+- A threat at the partner of the player, who is of the story and left alone, frightened somebody 3.8 metres away.
+- Tommy did not show up. By LeonidaPedia, `cs_thomas_kid` is 16 x 22 x 18 centimetres, so it is only a head, and
+  `cs_thomas_toddler` is not whole either. The game must put the rest together for its scenes.
+
+**How:** `Robbery::search` takes the person in that very place, within a metre, also when they were frightened before, or
+when another friend aims at them too. Then they calm down only when both stop. If the one in that place is not for us,
+nobody is frightened. Only when nobody is that near, it looks up to 4 metres, as before.
+
+**Tests:** three new ones, `theSameOneIsAfraidAgain`, `twoFriendsAimAtTheSameOne` and
+`nobodyIsAfraidInsteadOfSomebodyOfAMission`. They fail with the search of 0.12.2. All pass: 1172 of the menu, and all of
+`test-base`, `test-docs`, `texts-check` and `number-types`.
+
+**Console:** 0.12.3 itself is not tried yet. With 0.12.2, the host drew a pistol in two places while the pretend friend
+looked on:
+
+- Nobody minded, as **Incognito mode** of the menu was on. People then do 1 5 46 113 114 116 119 164, as always.
+- With it off, the host saw them get scared. Aimed at, they do 5 18 113 114 116 119 201 338 343 358 361, and then
+  5 113 114 116 119 358 366 367. Neither 130 (cower) nor 207 (flee) is among them, so our `ped_cower` on the other
+  console is not what the game itself does. 358 is in all of these.
+- Still open: in incognito mode the friends are told of a threat all the same, so people get scared only on their
+  consoles.
+
+
 ## 0.12.2
 
 On the branch `try-0.12.2`, on top of 0.12.1.

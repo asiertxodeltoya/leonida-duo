@@ -1205,6 +1205,55 @@ TEST(theClerkHereIsAfraidOfAFriend) {
     CHECK_EQUAL(told.scaredId, 0);
 }
 
+/* They calmed down, and then the friend aims at them again. */
+TEST(theSameOneIsAfraidAgain) {
+    startShop();
+    const int32_t clerk = putPerson(6.0F);
+    const int32_t customer = putPerson(7.5F);
+    PeerState heard = friendFrightens(6.0F);
+    shopFrames(60, 0, &heard);
+    shopFrames(300);
+    CHECK(!things[clerk].isCowering);
+    heard = friendFrightens(6.0F, Scare::Threatened, 2);
+    shopFrames(60, 0, &heard);
+    CHECK(things[clerk].isCowering);
+    CHECK(!things[customer].isCowering);
+    shopFrames(300);
+    CHECK(!things[clerk].isCowering);
+}
+
+TEST(twoFriendsAimAtTheSameOne) {
+    startShop();
+    const int32_t clerk = putPerson(6.0F);
+    const int32_t customer = putPerson(7.5F);
+    const PeerState first = friendFrightens(6.0F);
+    const PeerState second = friendFrightens(6.0F, Scare::Threatened, 9);
+    for (int32_t i = 0; i < 60; i++) {
+        robbery.hear(3, second);
+        shopFrames(1, 0, &first);
+    }
+    CHECK(things[clerk].isCowering);
+    CHECK(!things[customer].isCowering);
+    CHECK_EQUAL(cowerCalls, 1);
+    shopFrames(240, 0, &first); /* one of them stops */
+    CHECK(things[clerk].isCowering);
+    CHECK_EQUAL(stopped, 0);
+    shopFrames(300);
+    CHECK(!things[clerk].isCowering);
+    CHECK_EQUAL(stopped, 1);
+}
+
+/* Such as the partner of the player. */
+TEST(nobodyIsAfraidInsteadOfSomebodyOfAMission) {
+    startShop();
+    putPerson(6.0F, 0.0F, ofMenu);
+    const int32_t customer = putPerson(7.5F);
+    const PeerState heard = friendFrightens(6.0F);
+    shopFrames(60, 0, &heard);
+    CHECK(!things[customer].isCowering);
+    CHECK_EQUAL(cowerCalls, 0);
+}
+
 /* With one on the streets, whether the others hear that they cower. */
 bool isToldToCower() {
     const Told told = hostFrames(60);

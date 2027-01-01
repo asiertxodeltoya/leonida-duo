@@ -69,9 +69,10 @@ class Robbery {
     void look(const PeerState &state);
     void remember(const ol::Person &person, Scare::Kind kind);
     void watch(const ol::Person &person);
-    void search(Echo &echo) const;
+    void search(Echo &echo);
     void act(Echo &echo) const;
-    static void letGo(Echo &echo);
+    void letGo(Echo &echo) const;
+    [[nodiscard]] bool isHeldByAnother(const Echo &echo) const;
     [[nodiscard]] bool isEcho(const ol::Person &person) const;
 
     static constexpr int32_t most = 8;

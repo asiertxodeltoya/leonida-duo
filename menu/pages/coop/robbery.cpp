@@ -209,20 +209,33 @@ void Robbery::hear(int32_t player, const PeerState &state) {
     slot->silence = 0.0F;
 }
 
-/* The nearest one here, as the same clerk may stand at another end of the counter. */
-void Robbery::search(Echo &echo) const {
+/* The nearest one here, as the same clerk may stand at another end of the counter. When the people are the same on both
+ * consoles, it is the one in that very place: also when they were frightened before, and nobody when they are of a
+ * mission, such as whoever goes along with the player. */
+void Robbery::search(Echo &echo) {
     constexpr float reach = 4.0F; /* metres */
+    constexpr float same = 1.0F;  /* metres that they can walk until the others hear of it */
     Person found;
     float nearest = reach;
     for (const uintptr_t object : EntityList(EntityKind::Person)) {
-        const Person person = personInside(object, echo.place, reach);
-        const float distance = person ? person.distanceTo(echo.place) : reach;
-        if (distance < nearest && person.isAlive() && !isEcho(person)) {
-            found = person;
-            nearest = distance;
+        const float distance = isRemoved(object) ? reach : objectPosition(object).distance(echo.place);
+        if (distance >= nearest || Entity::of(object) == Player::current()) {
+            continue;
         }
+        const Person person = personInside(object, echo.place, reach);
+        const bool isTaken = !person || isEcho(person);
+        if ((isTaken && distance > same) || (person && !person.isAlive())) {
+            continue;
+        }
+        found = person;
+        nearest = distance;
     }
     if (found) {
+        for (Echo &before : echoes_) {
+            if (&before != &echo && before.person == found && before.silence > patience) {
+                before = {};
+            }
+        }
         echo.person = found;
         echo.hasFound = true;
     }
@@ -251,12 +264,24 @@ void Robbery::act(Echo &echo) const {
     }
     if (!echo.isLeft && !echo.isCowering) {
         echo.isCowering = true;
-        menu::natives::pedCower.call(echo.person, untilTold, Handle(), 0);
+        if (!isHeldByAnother(echo)) {
+            menu::natives::pedCower.call(echo.person, untilTold, Handle(), 0);
+        }
     }
 }
 
-void Robbery::letGo(Echo &echo) {
-    if (echo.isCowering && echo.person && echo.person.isAlive()) {
+/* Two friends can aim at the same one. */
+bool Robbery::isHeldByAnother(const Echo &echo) const {
+    for (const Echo &other : echoes_) {
+        if (&other != &echo && other.isCowering && other.person == echo.person) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Robbery::letGo(Echo &echo) const {
+    if (echo.isCowering && !isHeldByAnother(echo) && echo.person && echo.person.isAlive()) {
         echo.person.stop();
     }
     echo.isCowering = false;

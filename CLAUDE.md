@@ -165,6 +165,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
 - People who stand for a friend must ignore events, or they run away from a shot by themselves.
 - A native can be empty in the game and always answer 0, as `ped_cowering` did. Look at its code before you build on its
   answer, and do not let the pretend game answer better than the real one.
+- Before you look for a bug in what people do, ask which switches of the menu are on. With Incognito mode nobody minds a
+  weapon, and that looked like a fault of the co-op.
 - Check each new native with `make natives EBOOT=<your own eboot.bin>`, and look up its arguments, before a console sees
   it. Known game: **01.003.001**. No file of the game may get into the repository.
 

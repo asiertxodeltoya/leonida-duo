@@ -49,5 +49,8 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | One of two friends sees nobody in a place that they want to rob | 0.10.2 | A, see 0.10.3: both had people in a bank with 0.11.0 |
 | Friends see other people in a bank, and not those whom the other one killed | 0.11.0 | jorcer05, see 0.12.0: not tried on a console yet |
 | Friends do not see that somebody is afraid, as the native for it is empty | 0.12.0 | A, see 0.12.1 |
+| The second threat at somebody frightens another one | 0.12.2 | A, see 0.12.3: not tried on a console yet |
+| In incognito mode, people are scared on the consoles of the friends only | 0.12.2 | A |
+| Scared people do something else on the console of the friend: there they cower | 0.12.2 | A: see 0.12.3 for what the game has them do |
 | Doors of a bank that a friend opens stay shut | 0.11.0 | jorcer05 |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |
