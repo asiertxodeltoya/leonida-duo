@@ -83,14 +83,13 @@ they aim, and whom on the street they fight.
 **Building:** on firmware 14.42, a file made with v0.50 of the PS5 payload SDK ends before it does anything, as that version
 only knows firmwares up to 14.22. The build of 23 December (`dfcd88c5`) knows it. `CLAUDE.md` says so now.
 
-**Console:** tried on firmware 14.42 with one console and the pretend friend, before the two last changes about hands and
-old messages.
+**Console:** tried on firmware 14.42 with one console and the pretend friend.
 
 - Seen on the screen: the friend with their looks and the pistol in their hands, the flashes, the bullets, and the hits
-  on the player.
+  on the player. They put the pistol away and fish with the rod: at first they had kept the pistol, until the change above.
 - Told by the console: crouching, aiming, three shots, and the harm of a hit.
-- Wrong: they made the moves of fishing with the pistol in their hands, and no rod. That is what the changes are for.
-- **Not tried yet:** the rod after these changes, eating and the other things, blows at people on the street, shots from a
+- The new build took the place of the old one without a restart of the game.
+- **Not tried yet:** the traffic of the driver, eating and the other things, blows at people on the street, shots from a
   car, whether people here lose more health than they should, and all of it with a second console.
 
 **Open:**
