@@ -432,6 +432,7 @@ class Walk:
         self.weapon = PISTOL if shoots else 0
         self.shots, self.until_shot = 0, self.EACH_SHOT
         self.thing = hash_of(does) if does else 0
+        self.model = 0  # or the usual one
         self.sets_waypoint = waypoint
         self.waypoint = 0
         self.time = 0.0
@@ -446,7 +447,7 @@ class Walk:
 
     def look(self, theirs: tuple) -> int:
         # The other protagonist first, and then somebody else of the story.
-        return LOOKS[self.index] if self.index else JASON if theirs[8] == LUCIA else LUCIA
+        return self.model or (LOOKS[self.index] if self.index else JASON if theirs[8] == LUCIA else LUCIA)
 
     def fight(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.until_blow -= seconds
@@ -530,6 +531,39 @@ def hash_of(text: str) -> int:
     return (value + (value << 15)) & 0xFFFFFFFF
 
 
+def model_of(text: str) -> int:
+    """The game's hash for the name of a model, see hashOf in base/include/ol/hash.hpp. Or a number as it is."""
+    if text.startswith("0x"):
+        return int(text, 16)
+    most = (1 << 64) - 1
+    first, second = 0x87C37B91114253D5, 0x4CF5AD432745937F
+    data = text.lower().encode()
+
+    def turn(value: int, bits: int) -> int:
+        return (value << bits | value >> (64 - bits)) & most
+
+    def mix(value: int) -> int:
+        value = (value ^ value >> 33) * 0xFF51AFD7ED558CCD & most
+        value = (value ^ value >> 33) * 0xC4CEB9FE1A85EC53 & most
+        return value ^ value >> 33
+
+    low = high = 0
+    for at in range(0, len(data), 16):
+        words = [int.from_bytes(data[i:i + 8], "little") for i in (at, at + 8)]
+        low ^= turn(words[0] * first & most, 31) * second & most
+        other = turn(words[1] * second & most, 33) * first & most
+        if at + 16 > len(data):
+            high ^= other
+            break
+        low = ((turn(low, 27) + high) * 5 + 0x52DCE729) & most
+        high ^= other
+        high = ((turn(high, 31) + low) * 5 + 0x38495AB5) & most
+    low, high = low ^ len(data), high ^ len(data)
+    low = (low + high) & most
+    high = (high + low) & most
+    return (mix(low) + mix(high)) & most
+
+
 def plain_name(text: str) -> str:
     """As the console wants it, see isPlainName in menu/pages/coop/peer.cpp."""
     if len(text.encode()) > MOST_NAME or "~" in text or not text.isprintable():
@@ -554,6 +588,7 @@ def main() -> None:
     parser.add_argument("--robs", action="store_true", help="threaten whoever is ahead of the player in a shop")
     parser.add_argument("--does", default="", help="a thing to do while they stand, such as stand_fishing")
     parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
+    parser.add_argument("--model", type=model_of, default=0, help="of the first friend, one in cast.cpp: cs_hitman")
     parser.add_argument("--people", type=int, default=3, choices=range(4), help="with --host or --drives: how many walk around")
     parser.add_argument("--cars", type=int, default=0, choices=range(3), help="with --host or --drives: how many drive around")
     parser.add_argument("--car", type=lambda text: int(text, 0), default=0, help="their model, as a number")
@@ -570,6 +605,7 @@ def main() -> None:
     walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "",
                   args.shoots, args.does, args.robs)
              for i in range(args.friends)]
+    walks[0].model = args.model
     if args.host:
         links = [Friend(args.code, None, args.port, versions, args.friends)]
         parts = [list(enumerate(walks))]  # the host speaks for all, without the number of the guest

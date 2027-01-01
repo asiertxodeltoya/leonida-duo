@@ -4,6 +4,27 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.2
+
+On the branch `try-0.12.2`, on top of 0.12.1.
+
+**What:** Tommy, the son of Lucia, is in the list: Online > Character > Story Characters > "Tommy Caminos", and "Tommy
+Caminos (Toddler)". `coop_friend.py --model cs_thomas_kid` comes as him, or as anybody else in `cast.cpp`.
+
+**Why:** the player asked for him. The game calls him Thomas, so a search for Tommy or Tomas finds nothing: the models are
+`cs_thomas_baby`, `cs_thomas_toddler` and `cs_thomas_kid`. The names are from the list of models on LeonidaPedia, which
+is from version 1.0.2.1 of the game. The baby is left out, as he can't walk.
+
+**How:** every console has to know a character, or it does not take the message. So this needs the same version on all.
+
+**Tests:** the ones for the lists. All pass: 1169 of the menu, and all of `test-base`, `test-docs`, `texts-check` and
+`number-types`.
+
+**Console:** 0.12.1 loaded without an error, with 410 of 410 natives, but nobody joined it yet. 0.12.2 is not tried.
+
+**Open:** whether the two models are in 01.003.001, and how they walk, sit and hold things with the movements of a grown
+person. When a model does not load, the friend looks like Jason.
+
 ## 0.12.1
 
 On the branch `try-0.12.1`, on top of 0.12.0. It changes `shepherd` of jorcer05's task, as the fault was found there.
