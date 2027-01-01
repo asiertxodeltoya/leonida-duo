@@ -75,6 +75,9 @@ they aim, and whom on the street they fight.
 
 **Tests:** four new ones in `test_coop.cpp`, and one in `test_streets.cpp`.
 
+**Building:** on firmware 14.42, a file made with v0.50 of the PS5 payload SDK ends before it does anything, as that version
+only knows firmwares up to 14.22. The build of 23 December (`dfcd88c5`) knows it. `CLAUDE.md` says so now.
+
 **Console:** not tried yet. Look at: shots from standing, running and a car; whether people here lose more health than
 they should; whether the weapon is in their hands in time; eating (the guess), and fishing.
 

@@ -76,6 +76,8 @@ It builds on Linux. On Windows, use WSL with Ubuntu, and keep a copy of the repo
 
 - LLVM with `clang++` and `lld`. Version 21 is known to work: `export PATH=/usr/lib/llvm-21/bin:$PATH`
 - the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk): `export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk`
+  Firmware 14.40 and 14.42 need a build of it from 23 December 2026 or later (commit `dfcd88c5`). With v0.50, the
+  loader ends with a SIGILL before its first line in the log.
 - `make` and Python 3
 
 ```sh
