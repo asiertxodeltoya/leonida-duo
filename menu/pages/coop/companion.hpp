@@ -86,6 +86,7 @@ class Companion {
     Arms arms_;
     Replay replay_;
     uint32_t outfit_ = 0; /* what a made one wears */
+    uint32_t askedOutfit_ = 0; /* the same of the one that the game is making */
     bool isMade_ = false;
     bool isAsked_ = false; /* the game is making one */
     bool isHidden_ = false;

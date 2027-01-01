@@ -55,7 +55,14 @@ void Companion::appeared(const Person &person) {
         return;
     }
     companion.failures_ = 0;
+    if (const Person before = companion.person_; before && companion.isMade_) {
+        if (!before.vehicle()) {
+            person.setPosition(before.position()); /* they went on while this one loaded */
+        }
+        before.remove();
+    }
     companion.isMade_ = true;
+    companion.outfit_ = companion.askedOutfit_;
     person.keep();
     companion.prepare(person);
     natives::pedSetGroup.call(person, groupOfPlayer, 0);
@@ -83,12 +90,12 @@ void Companion::make(const Look &look, const Vec3 &place) {
     const PersonRequest request = {
         .model = look.model,
         .position = place,
-        .forward = Player::current().forward().horizontal().normalized(),
+        .forward = (person_ ? person_.forward() : Player::current().forward()).horizontal().normalized(),
         .outfit = look.outfit,
     };
     if (requestPerson(request, appeared)) {
         asker = this;
-        outfit_ = look.outfit;
+        askedOutfit_ = look.outfit;
         isAsked_ = true;
     } else {
         untilLook_ = 0.0F; /* it makes somebody else, so ask again at once */
@@ -138,10 +145,11 @@ void Companion::look(const Look &look, const Vec3 &place, bool takesPartner) {
     }
     if (person_ == player) {
         person_ = {};
-    } else if (person_ && (isOther || isLeftBehind)) {
+    } else if (person_ && isLeftBehind) {
         letGo();
     }
-    if (!person_ && !hasFailed()) {
+    /* Whoever has to look different stays until the new one is there, as that takes a while. */
+    if ((!person_ || isOther) && !hasFailed()) {
         make(look, place);
     }
 }
@@ -305,6 +313,7 @@ void Companion::sit(const Company &company) {
 
 void Companion::mirror(const PeerState &state, float age, const Company &company) {
     constexpr float inSight = 150.0F; /* metres: further away the world is not there, and they would fall */
+    constexpr float settles = 1.0F;   /* seconds */
     harm_ = 0;
     const Player player = Player::current();
     if (!player || Player::isTeleporting()) {
@@ -322,6 +331,9 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
         wanted_ = wanted;
         isRefused_ = false;
         failures_ = 0;
+        if (person_) {
+            untilLook_ = settles; /* they may still be choosing */
+        }
     }
     if (hasFailed() && !isRefused_) {
         isRefused_ = true; /* somebody else will do */

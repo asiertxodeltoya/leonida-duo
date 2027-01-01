@@ -38,7 +38,7 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The cars of the host move in jerks for a guest | 0.7.2 | jorcer05, see 0.8.1 |
 | The cars of friends and of the host still shake a little | 0.8.1 | jorcer05, see 0.9.1 |
 | Getting in pushes the driver away, and passengers fall out of moving cars | 0.8.1 | jorcer05, see 0.9.1 |
-| A friend vanishes for a moment when they choose another look | 0.7.2 | jorcer05 is on it: the log of 0.9.1 says that this is why |
+| A friend vanishes for a moment when they choose another look | 0.7.2 | jorcer05, see 0.10.2: not tried on a console yet |
 | New cars of the host pop up in front of a guest | 0.9.1 | jorcer05: 0.9.2 did not help on the screen, see 0.10.0 |
 | The game closed by itself, maybe as both menus change the looks | 0.9.1 | A, see 0.9.2 |
 | Trains lie in a heap, and cars change when somebody gets out | 0.10.0 | jorcer05: put right in 0.10.1, the trains were not looked at again |

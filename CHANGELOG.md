@@ -4,6 +4,24 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.10.2
+
+The work of jorcer05, on top of 0.10.1. No message changed, but all consoles need the same version as always.
+
+**What:** a friend who chooses another look does not vanish any more.
+
+**Why:** the one who stands for them was taken away first, and only then the game began to load the new one. And while
+somebody tried one character after the other, the friends made each of them: 5 times in 40 seconds on a console.
+
+**How:** in `companion`. The old one stays, and goes on with what the friend does, until the new one is there and takes
+their place within one frame. And a new look only counts once the friend has kept it for a second. So fewer people are
+made, which may also help against the game that closed by itself once while characters were chosen. That is a guess.
+
+**Tests:** `theFriendStaysUntilTheOtherOneIsThere` and `aFriendWhoIsChoosingIsMadeOnce` are new, and fail without the
+change. All of `make test`, `texts-check` and `number-types` pass.
+
+**Console:** not tried yet. Look at a friend who changes on foot, while they walk, and in a vehicle.
+
 ## 0.10.1
 
 The work of jorcer05, on top of 0.10.0. All consoles need this version, as the messages changed.

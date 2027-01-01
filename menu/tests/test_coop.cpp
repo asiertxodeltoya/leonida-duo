@@ -776,7 +776,7 @@ TEST(aCharacterThatDoesNotLoadBecomesAnother) {
     framesOf(state, 100);
     CHECK_EQUAL(removed, 1);
     CHECK_EQUAL(created, 2);
-    CHECK_EQUAL(modelOf(1), jason);
+    CHECK_EQUAL(modelOf(partnerSlot + 1), jason);
 }
 
 /* --- Fighting -------------------------------------------------------------------------------- */
@@ -1148,6 +1148,48 @@ TEST(theFriendWearsTheirOutfit) {
     framesOf(state, 100);
     CHECK_EQUAL(created, 3);
     CHECK_EQUAL(wornVariant, 0U);
+}
+
+TEST(theFriendStaysUntilTheOtherOneIsThere) {
+    startConnected();
+    PeerState state = friendAt(place);
+    state.model = ike;
+    ModelLoaded::result = 0;
+    framesOf(state, 200);
+    CHECK_EQUAL(ModelRequest::args[0].u, ike);
+    CHECK(isThere[partnerSlot]);
+    CHECK_EQUAL(removed, 0);
+    const Vec3 further = place + Vec3{.x = 1.0F}; /* they go on meanwhile */
+    place = further;
+    state = friendAt(further);
+    state.model = ike;
+    ModelLoaded::result = 1;
+    for (int32_t i = 0; i < 100 && created < 2; i++) {
+        CHECK(isThere[partnerSlot]);
+        framesOf(state, 1);
+    }
+    CHECK_EQUAL(created, 2);
+    CHECK_EQUAL(removed, 1);
+    CHECK(!isThere[partnerSlot]);
+    CHECK(isThere[partnerSlot + 1]);
+    CHECK_EQUAL(modelOf(partnerSlot + 1), ike);
+    CHECK_EQUAL(SetPosition::count, 1);
+    CHECK_EQUAL(SetPosition::argument<Vec3>(2).x, further.x);
+    framesOf(state, 200);
+    CHECK_EQUAL(created, 2);
+}
+
+TEST(aFriendWhoIsChoosingIsMadeOnce) {
+    startConnected();
+    PeerState state = friendAt(place);
+    for (int32_t i = 0; i < 12; i++) {
+        state.model = i % 2 == 0 ? ike : jason;
+        framesOf(state, 20); /* they look at each for less than a second */
+    }
+    CHECK_EQUAL(created, 1);
+    framesOf(state, 100);
+    CHECK_EQUAL(created, 2);
+    CHECK_EQUAL(removed, 1);
 }
 
 TEST(theListsHaveEverybodyOnce) {
