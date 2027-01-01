@@ -9,15 +9,15 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Vehicles together: ride along, change the driver, see the one of a guest with its paint | A | `garage`, `passenger` | riding with a friend works on a console with 0.7.0; changing the driver is not tried yet |
 | Whoever drives makes the traffic, not always the host | jorcer05 | `lead` (new), `street`, `shepherd`, `crowd`, `garage` | in 0.10.0, driving works on a console with the pretend host; so does getting out with 0.10.1; not tried with a real friend |
 | Money and police together | A | `loot`, `chase` | played on two consoles with 0.7.2, see below |
-| Robbing a place together | A | `robbery` | in 0.11.0, played by two friends: the people were not the same, see the next one; hands up is open |
-| The same people for all in a building: the console of whoever goes in first makes them | jorcer05 | `lead`, `crowd`, `shepherd`, `robbery` | in 0.12.0, not tried on a console yet |
+| Robbing a place together | A | `robbery` | in 0.11.0, played by two friends: the people were not the same, see the next one; hands up is next, its native is known since 0.12.1 |
+| The same people for all in a building: the console of whoever goes in first makes them | jorcer05 | `lead`, `crowd`, `shepherd`, `robbery` | in 0.12.0, the side of the host works with `coop_friend.py`; not tried with a real friend |
 | Doors of buildings that a friend opens | jorcer05 | `doors` (new) | next, after the one above: how they swing is not known yet |
 | Friends and one waypoint on the map | A | `marks` | in 0.8.0, not tried on a console yet |
 | All of OpenLeonidaMenu, with buttons of its own | A | not there: `menu/tree`, `menu/common`, `base/core` | in 0.9.0, not tried on a console yet |
 | Its changes of looks and clothes, shown to friends | | `disguise`, `peer` | free |
 | Parked vehicles of the host | | `shepherd`, `crowd` | free: they are different ones on each console |
 | Shots, crouching, fishing, eating and other things that friends do | jorcer05 | `deeds` (new), `companion` | in 0.10.0, tried on a console with the pretend friend; shots from a vehicle and a real friend are not |
-| Weapons: the pose of aiming, what is thrown, and what explodes | | `deeds` | free: the native for aiming is not found yet |
+| Weapons: the pose of aiming, what is thrown, and what explodes | | `deeds` | free: the native for aiming is not found yet, see 0.12.1 for where to look |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
 | Weather of the host | | `weather` (new) | free |
 | Missions: tell which one the host plays, start it for all | | `missions` (new) | free |
@@ -48,5 +48,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The host may not get the star for what a guest did | 0.9.2 | A, see 0.9.2 |
 | One of two friends sees nobody in a place that they want to rob | 0.10.2 | A, see 0.10.3: both had people in a bank with 0.11.0 |
 | Friends see other people in a bank, and not those whom the other one killed | 0.11.0 | jorcer05, see 0.12.0: not tried on a console yet |
+| Friends do not see that somebody is afraid, as the native for it is empty | 0.12.0 | A, see 0.12.1 |
 | Doors of a bank that a friend opens stay shut | 0.11.0 | jorcer05 |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |

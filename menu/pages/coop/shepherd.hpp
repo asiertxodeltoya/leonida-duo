@@ -1,6 +1,9 @@
 #pragma once
 
+#include "common/tasks.hpp"
 #include "coop/street.hpp"
+
+class Robbery;
 
 /* Where somebody sits, who is in a vehicle. */
 int8_t seatOf(const ol::Person &person);
@@ -15,6 +18,10 @@ class Shepherd {
     /* Call it in every frame. `players` are those who stand for each player here, also the one of this console, and
      * `theirs` the own vehicles of the guests, who tell about them by themselves. */
     void update(ol::List<const ol::Person> players, ol::List<const ol::Vehicle> theirs);
+
+    /* Knows whom the player here threatens, or nullptr. What the game has those do is not known, so the others see them
+     * cower. */
+    void setRobbery(const Robbery *robbery) { robbery_ = robbery; }
 
     /* The next part of all, for a message. */
     void write(Street &street);
@@ -40,7 +47,7 @@ class Shepherd {
 
     static constexpr auto needs =
         ol::listOf<ol::nearbyNeeds, menu::natives::pedInCombat, menu::natives::pedSeat, menu::natives::pedDamage,
-                   menu::natives::pedCowering, menu::natives::pedFlee, ol::natives::pedAttack,
+                   taskNeeds, menu::natives::pedFlee, ol::natives::pedAttack,
                    ol::Entity::removeNeeds, ol::natives::entityMove,
                    ol::natives::entityHealth, ol::natives::pedMaxHealth, ol::natives::pedVehicle,
                    ol::natives::entityVelocity, ol::Vehicle::seatNeeds>;
@@ -81,6 +88,7 @@ class Shepherd {
 
     static constexpr int32_t most = mostPeople + mostVehicles;
 
+    const Robbery *robbery_ = nullptr;
     Shared shared_[most]; /* the vehicles first, as people are in them */
     ol::Person players_[ol::mostPlayers];
     ol::Vehicle theirs_[ol::mostPlayers];

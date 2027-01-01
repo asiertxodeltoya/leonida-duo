@@ -1,6 +1,5 @@
 #include "coop/robbery.hpp"
 
-#include "common/tasks.hpp"
 #include "coop/companion.hpp"
 #include "coop/crowd.hpp"
 #include "coop/street.hpp"
@@ -32,8 +31,7 @@ Person personInside(uintptr_t object, const Vec3 &near, float reach, const Crowd
 }
 
 bool isAfraid(const Person &person) {
-    return menu::natives::pedCowering.call<bool>(person) ||
-           (areKnown(needs<taskNeeds>) && isDoing(person, TaskKind::Flee));
+    return isDoing(person, TaskKind::Cower) || isDoing(person, TaskKind::Flee);
 }
 
 } // namespace
@@ -90,7 +88,7 @@ void Robbery::watch(const Person &person) {
     constexpr uint32_t kinds = 0x200;
     constexpr int32_t mostLines = 12;
     untilWatch_ -= eachLook;
-    if (untilWatch_ > 0.0F || lines_ >= mostLines || !areKnown(ol::needs<taskNeeds>)) {
+    if (untilWatch_ > 0.0F || lines_ >= mostLines) {
         return;
     }
     untilWatch_ = each;

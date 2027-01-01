@@ -294,7 +294,6 @@
     "ped_getting_up": { "uid": "0xd0ff113d58b1e2a", "address": "0x703abe0" },
     "entity_only_hurt_by_player": { "uid": "0xcf6a2bcfb8ca6797", "address": "0x6e92250" },
     "entity_hurt_by_group": { "uid": "0x79b61feaf10e504e", "address": "0x6e94eb0", "note": "whether people of a group can hurt it: bool, group; one group at a time" },
-    "ped_cowering": { "uid": "0xa8fe2eb4f79373f", "address": "0x6f560d0" },
     "ped_damage": { "uid": "0x29c0e72b968ea831", "address": "0x6f54830", "note": "points, bone or -1, by whom, bool, weapon or -1" },
     "cutscene_playing": { "uid": "0x5729033625eda6f2", "address": "0x6e1aac0" }
   },

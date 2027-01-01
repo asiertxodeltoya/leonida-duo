@@ -5,6 +5,7 @@
 /* What people are doing, as the game keeps it. */
 
 enum class TaskKind : uint32_t {
+    Cower = 0x82, /* hiding where they are, as from ped_cower */
     MeleeMove = 0x8b,
     ThingToDo = 0xa4, /* or one of their own, such as sitting */
     Flee = 0xcf,

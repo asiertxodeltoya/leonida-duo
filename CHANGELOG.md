@@ -4,6 +4,49 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.1
+
+On the branch `try-0.12.1`, on top of 0.12.0. It changes `shepherd` of jorcer05's task, as the fault was found there.
+
+**What:** friends in a building see that somebody there is afraid, also when the host is the one who aims. Niko Bellic is
+in the list of characters, beside Jason and Lucia.
+
+**Why:** the native `ped_cowering` is empty in the game: its code at `0x6f560d0` writes 0 for everybody. So no console
+ever knew that somebody cowers. Since 0.12.0 a friend sees copies, and would have seen a calm clerk in a robbery. On the
+street it was the same since 0.6.0.
+
+**How:**
+
+- `TaskKind::Cower` is 0x82, the kind that `ped_cower` gives the task that it makes. `shepherd` and `robbery` look for
+  that task, and `ped_cowering` is gone from the offsets, so that nobody uses it again.
+- Somebody whom the player aims at does something else, which the game has for robberies: `5 46 119` in the log of the
+  bank. What that looks like is not known, so the friends see them cower. Not when they fight back or run away.
+- Niko is the model `cs_hitman`. The player who tried it says so. `cs_the_hitman` is somebody else. He was under "Story
+  Characters" as "Hitman", and is under "Main Characters" now.
+
+**Tests:** a new one, `theOthersSeeThatTheClerkIsAfraid`. The pretend game answers with the task now, and no longer with
+the native, so it can't hide this again. Without the task, without the
+one about aiming, and without the one about running away, it fails. All pass: 1169 of the menu, and all of `test-base`,
+`test-docs`, `texts-check` and `number-types`.
+
+**Console:** 0.12.0 with `coop_friend.py` as the guest, in a place with five people, where the host was first. It
+threatened two of them for 12 seconds each. The log had `one here does the same` both times, and the player saw both get
+frightened and calm down later. But the console told the guest that all five were calm, which led to the cause. 0.12.1
+itself is not tried on a console yet.
+
+**Open:**
+
+- Whether the friend sees the clerk cower with 0.12.1, and whether the clerk pays when only the second one aims.
+- **Hands up** is most likely the native at `0x7037620`, uid `0x865806ef0d154ce6`: ped, milliseconds or -1, whom they
+  face, milliseconds for the turn, and a flag. It makes a task of the kind 0, which is the one for hands up in the games
+  before. Nobody called it yet.
+- How it was found helps with others: a native that gives somebody an order calls `0x36c7b50`, with the number of the
+  order in `ecx`. Those numbers are in the order of the alphabet: 28 is cower, 41 duck, 97 hands up, 112 jump, 151 play
+  an animation, 176 shuffle to a seat, 180 stand still, 251 wander.
+- **The pose of aiming** should have a number between 3 and 11 then. Only 4 (`0x703a280`, just a ped) and 5 (`0x7037020`,
+  ped, somebody, milliseconds) were found there, and neither is sure to be it: 5 looks more like an attack. So friends
+  still do not raise their gun on the screen.
+
 ## 0.12.0
 
 The work of jorcer05, on the branch `same-people`, on top of 0.11.0. The messages have a new number in them, so all

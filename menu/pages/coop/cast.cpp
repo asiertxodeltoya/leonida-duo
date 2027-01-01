@@ -13,6 +13,7 @@ constexpr CatalogEntry person(const char *name, const char *model) {
 constexpr CatalogEntry mainCharacters[] = {
     person("Lucia Caminos", "player_story000_00"),
     person("Jason Duval", "player_story000_01"),
+    person("Niko Bellic", "cs_hitman"),
 };
 
 constexpr CatalogEntry storyCharacters[] = {
@@ -178,7 +179,6 @@ constexpr CatalogEntry storyCharacters[] = {
     person("Heather Crowe", "cs_heather_crowe"),
     person("Hector Bookie", "cs_hector_bookie"),
     person("Herbert Watson", "cs_herbert_watson"),
-    person("Hitman", "cs_hitman"),
     person("Hollow Earther", "cs_hollow_earther"),
     person("Homeowner", "cs_homeowner"),
     person("Hotel Bartender", "cs_hotel_bartender"),

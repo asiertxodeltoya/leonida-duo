@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/tasks.hpp"
 #include "coop/peer.hpp"
 #include "ol/nearby.hpp"
 
@@ -25,6 +26,9 @@ class Robbery {
     void setCopies(const Crowd *copies) { copies_ = copies; }
     void update();
 
+    /* Whether the player here aims at them, or did a moment ago. */
+    [[nodiscard]] bool isThreatened(const ol::Person &person) const;
+
     /* Lets go of all whom it frightened. */
     void leave();
 
@@ -32,7 +36,7 @@ class Robbery {
     void forget() { *this = {}; }
 
     static constexpr auto needs =
-        ol::listOf<menu::natives::interiorAt, menu::natives::pedCower, menu::natives::pedCowering,
+        ol::listOf<menu::natives::interiorAt, menu::natives::pedCower, taskNeeds,
                    ol::natives::pedStopTasks, ol::nearbyNeeds, ol::values::entityCell, ol::values::entityPlace,
                    ol::values::entityOrigin, ol::values::entityPresence, ol::Person::healthNeeds, ol::natives::cameraPosition,
                    ol::addresses::cameraForward>;
@@ -68,7 +72,6 @@ class Robbery {
     void search(Echo &echo) const;
     void act(Echo &echo) const;
     static void letGo(Echo &echo);
-    [[nodiscard]] bool isThreatened(const ol::Person &person) const;
     [[nodiscard]] bool isEcho(const ol::Person &person) const;
 
     static constexpr int32_t most = 8;

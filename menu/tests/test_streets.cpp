@@ -358,9 +358,18 @@ void startCityAgain() {
                   std::memcpy(&position, context->args + 2, sizeof position);
                   moveTo(static_cast<int32_t>(&thing - things), position);
               }>);
-    test::put(menu::natives::pedCowering, about<+[](Thing &thing, NativeContext *context) {
-                  context->result[0].u = thing.isCowering ? 1 : 0;
-              }>);
+    /* The game's lists of tasks are 0x650 and 0x660 bytes in it. Here the first one is the person. */
+    test::put(menu::addresses::personTasks, +[](uint32_t number) {
+        static uintptr_t tasks[mostThings][0x668 / sizeof(uintptr_t)];
+        uintptr_t *const own = tasks[number % 1000U];
+        own[0x650 / sizeof(uintptr_t)] = reinterpret_cast<uintptr_t>(&things[number % 1000U]);
+        return reinterpret_cast<uintptr_t>(own);
+    });
+    test::put(
+        menu::addresses::taskFind, +[](uintptr_t first, uintptr_t /*second*/, TaskKind kind, bool /*inBoth*/) {
+            const bool isCowering = reinterpret_cast<const Thing *>(first)->isCowering;
+            return kind == TaskKind::Cower && isCowering ? first : uintptr_t{0};
+        });
     test::put(menu::natives::pedCower, about<+[](Thing &thing, NativeContext * /*context*/) {
                   thing.isCowering = true;
                   cowerCalls++;
@@ -1194,6 +1203,38 @@ TEST(theClerkHereIsAfraidOfAFriend) {
     CHECK(!things[clerk].isCowering); /* it is over */
     CHECK_EQUAL(stopped, 1);
     CHECK_EQUAL(told.scaredId, 0);
+}
+
+/* With one on the streets, whether the others hear that they cower. */
+bool isToldToCower() {
+    const Told told = hostFrames(60);
+    CHECK_EQUAL(told.last.moveCount, 1);
+    return told.last.moves[0].is(StreetMove::Cowering);
+}
+
+/* The friends have copies of the clerk, and see only what this console tells about them. */
+TEST(theOthersSeeThatTheClerkIsAfraid) {
+    startShop();
+    shepherd.forget();
+    shepherd.setRobbery(&robbery);
+    const int32_t clerk = putPerson(6.0F);
+    CHECK(!isToldToCower());
+    const PeerState heard = friendFrightens(6.0F);
+    shopFrames(60, 0, &heard);
+    CHECK(isToldToCower());
+    shopFrames(300);
+    CHECK(!isToldToCower());
+
+    shopFrames(30, PeerState::Aiming); /* now the player here does it */
+    CHECK(!things[clerk].isCowering);
+    CHECK(isToldToCower());
+    things[clerk].velocity = {.x = 3.0F}; /* they run away */
+    CHECK(!isToldToCower());
+    things[clerk].velocity = {};
+    CHECK(isToldToCower());
+    shopFrames(400);
+    CHECK(!isToldToCower());
+    shepherd.forget();
 }
 
 /* The game here needs them for a robbery of its own. */

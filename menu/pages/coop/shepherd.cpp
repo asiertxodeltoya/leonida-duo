@@ -2,6 +2,7 @@
 
 #include "coop/arms.hpp"
 #include "coop/glide.hpp"
+#include "coop/robbery.hpp"
 
 using namespace ol;
 
@@ -194,7 +195,6 @@ void Shepherd::examine(Shared &shared) {
         shared.isVictim = false;
         crimes_ += isSeen(shared) ? 1 : 0;
     }
-    shared.isCowering = menu::natives::pedCowering.call<bool>(person);
     shared.opponent = PeerState::nobody;
     for (int32_t i = 0; i < mostPlayers; i++) {
         if (players_[i] && menu::natives::pedInCombat.call<bool>(person, players_[i])) {
@@ -202,6 +202,10 @@ void Shepherd::examine(Shared &shared) {
             break;
         }
     }
+    constexpr float stands = 1.0F; /* metres per second: whoever runs away does not cower */
+    const bool isThreatened = robbery_ && robbery_->isThreatened(person) && shared.opponent == PeerState::nobody &&
+                              person.velocity().length() < stands;
+    shared.isCowering = isThreatened || isDoing(person, TaskKind::Cower);
 }
 
 int32_t Shepherd::count() const {

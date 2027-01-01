@@ -979,7 +979,9 @@ TEST(theShotsOfAFriendAreSeen) {
 /* From the message of a friend to the clerk, and the other way round. */
 TEST(friendsRobAShopTogether) {
     using Cower = test::Recorded<menu::natives::pedCower>;
-    using Cowering = test::Recorded<menu::natives::pedCowering>;
+    static bool isCowering;
+    static uintptr_t tasks[0x668 / sizeof(uintptr_t)];
+    isCowering = false;
     constexpr int32_t clerk = 3;
     constexpr size_t cellField = 0xb0;
     constexpr size_t placeField = 0xa0;
@@ -989,7 +991,11 @@ TEST(friendsRobAShopTogether) {
     test::put(values::entityPlace, placeField);
     test::put(menu::natives::interiorAt, +[](NativeContext *context) { context->result[0].i = 7; });
     Cower::use();
-    Cowering::use();
+    test::put(menu::addresses::personTasks, +[](uint32_t /*number*/) { return reinterpret_cast<uintptr_t>(tasks); });
+    test::put(
+        menu::addresses::taskFind, +[](uintptr_t /*first*/, uintptr_t /*second*/, TaskKind kind, bool /*inBoth*/) {
+            return static_cast<uintptr_t>(kind == TaskKind::Cower && isCowering ? 1 : 0);
+        });
     places[clerk] = fake::playerPosition + Vec3{.y = 5.0F};
     isThere[clerk] = true;
     Entities::set(clerk, placeField, places[clerk]);
@@ -1007,9 +1013,9 @@ TEST(friendsRobAShopTogether) {
     CHECK_EQUAL(ownMessage().scaredId, 0);
 
     framesOf(friendAt(place), 60 * 30); /* long after that */
-    Cowering::result = 1;
+    isCowering = true;
     framesOf(friendAt(place), 30);
-    Cowering::result = 0;
+    isCowering = false;
     const PeerState own = ownMessage();
     CHECK(own.scaredId != 0);
     CHECK(unpackScare(own.scared, own.place()).kind == Scare::Afraid);
@@ -1147,7 +1153,7 @@ TEST(tellsTheFriendsNameAndLook) {
     test::put(addresses::outfitFind, findOutfit);
     openOnline();
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (382)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::press(buttons::circle);
     test::press(buttons::circle);
@@ -1292,7 +1298,7 @@ void startWithLook() {
 void becomeIke() {
     openOnline();
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (382)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::press(buttons::circle);
     test::press(buttons::circle);
@@ -1345,7 +1351,7 @@ TEST(theLookIsOnlyForTheFriendsWhenTheyWant) {
     openOnline();
     CHECK(test::choose("See myself like that")); /* off */
     CHECK(test::choose("Character"));
-    CHECK(test::choose("Story Characters (382)"));
+    CHECK(test::choose("Story Characters (381)"));
     CHECK(test::choose("Boobie Ike"));
     test::frames(100);
     CHECK_EQUAL(Wear::count, 0);
