@@ -27,7 +27,9 @@ nobody is frightened. Only when nobody is that near, it looks up to 4 metres, as
 `nobodyIsAfraidInsteadOfSomebodyOfAMission`. They fail with the search of 0.12.2. All pass: 1172 of the menu, and all of
 `test-base`, `test-docs`, `texts-check` and `number-types`.
 
-**Console:** 0.12.3 itself is not tried yet. With 0.12.2, the host drew a pistol in two places while the pretend friend
+**Console:** tried with 0.12.3, a real host and the pretend friend, who aimed at one person, 8 seconds later at the same
+one again, and then at another one. Each time the right one cowered, and calmed down about 5 seconds after the friend
+stopped. Two friends who aim at the same person, and a real friend, are not tried yet. Before that, with 0.12.2, the host drew a pistol in two places while the pretend friend
 looked on:
 
 - Nobody minded, as **Incognito mode** of the menu was on. People then do 1 5 46 113 114 116 119 164, as always.
