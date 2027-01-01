@@ -721,6 +721,7 @@ void updateStreets() {
     } else {
         shepherd.forget();
         if (hasStreetsOfHost && areKnown(needs<Crowd::needs>)) {
+            crowd.setMission(isHostOnMission());
             crowd.update(street, playersHere());
         } else {
             crowd.leave();

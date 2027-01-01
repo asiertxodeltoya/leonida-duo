@@ -4,6 +4,38 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.10.3
+
+On top of 0.10.2, on the branch `try-0.10.2`. No message changed, but all consoles need the same version as always.
+
+**What:** whoever has the streets of somebody else has the people in shops and other buildings again.
+
+**Why:** two friends played 0.10.2, and one of them saw nobody when they went to rob a place. The console that has the
+streets of another one lets its own game put nobody anywhere, and takes away whoever is there, also behind a counter. A
+copy of the one on the other console would not help: the robbery is a script of each game, and needs its own person.
+That this is why is concluded from the code. The pretend game shows the same, but no console has confirmed it yet.
+
+**How:** in `crowd`.
+
+- `clearStreet` leaves whoever is inside a building, by the native `interior_at`.
+- While the player is in a building, or within 8 metres of one, the game may put people there again. Those who come out on
+  the street meanwhile go in the next frame.
+- No copies are made of people who are inside a building on the other console, or they would be there twice.
+- During a mission of the host all stays as it was, as only that game has the people of the mission.
+- The log says once for each visit: `[street] in a building with 3 others`.
+
+**Tests:** `thePeopleInAShopAreTheOwnOnes` is new, and fails without the change. All pass: 1153 of the menu, 722 of the
+base, 194 of the loader, 20 of the hidden parts, 50 of the tools, the examples of the docs and the number types.
+
+**Console:** 0.10.2 was played by two friends. The pretend friend listened for 45 seconds: the host shared 64 to 66
+people, 44 to 52 of them on foot. This change is not tried yet.
+
+**Open:**
+
+- Each player has their own person behind the counter. So one may see them with their hands up, and the other one not.
+- If the game only puts them there from further away than 8 metres, a shop may still be empty. The line in the log tells.
+- The host shares the 64 people nearest to them. In a busy street that may leave out those around a friend further away.
+
 ## 0.10.2
 
 The work of jorcer05, on top of 0.10.1. No message changed, but all consoles need the same version as always.

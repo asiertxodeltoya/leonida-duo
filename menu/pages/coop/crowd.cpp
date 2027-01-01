@@ -29,6 +29,11 @@ bool isPasserby(const Entity &entity) {
     return !Person(entity.handle()).vehicle() && isComplete(entity.object());
 }
 
+/* Of a building, such as a shop. Without the native, nowhere is. */
+bool isInside(const Vec3 &place) {
+    return areKnown(needs<menu::natives::interiorAt>) && menu::natives::interiorAt.call<int32_t>(place) != 0;
+}
+
 } // namespace
 
 Crowd::Extra *Crowd::find(uint16_t id) {
@@ -83,6 +88,7 @@ void Crowd::read(const Street &news) {
         }
         extra->place = place;
         extra->way = way;
+        extra->isInside = !isMission_ && move.vehicle == 0 && isInside(place);
     }
     for (int32_t i = 0; i < news.lookCount; i++) {
         const StreetLook &look = news.looks[i];
@@ -120,11 +126,66 @@ void Crowd::clearStreet(EntityKind kind) {
         }
         const Entity entity = Entity::of(object);
         const bool isWanted = entity.isStreetLife() &&
-                              (kind == EntityKind::Vehicle ? isTraffic(entity) : isPasserby(entity));
+                              (kind == EntityKind::Vehicle
+                                   ? isTraffic(entity)
+                                   : isPasserby(entity) && (isMission_ || !isInside(objectPosition(object))));
         if (isWanted && entity.remove()) {
             left--;
         }
     }
+}
+
+/* Whoever works in a shop is there only when the game may put people there, and a robbery works only with them: a copy
+ * does not know that it is one. So the game goes on with that while the player is at a building or in it. */
+void Crowd::lookForBuilding() {
+    constexpr float each = 0.25F; /* seconds */
+    constexpr float stays = 3.0F;
+    constexpr float distances[] = {4.0F, 8.0F}; /* metres */
+    constexpr Vec3 ways[] = {{.x = 1.0F}, {.x = -1.0F}, {.y = 1.0F}, {.y = -1.0F}};
+    atBuildingFor_ -= atBuildingFor_ > 0.0F ? frameSeconds() : 0.0F;
+    untilLook_ -= frameSeconds();
+    if (untilLook_ > 0.0F) {
+        return;
+    }
+    untilLook_ = each;
+    const Player player = Player::current();
+    if (isMission_ || player.vehicle()) {
+        atBuildingFor_ = 0.0F;
+        insideFor_ = 0.0F;
+        return;
+    }
+    const Vec3 place = player.position();
+    const bool isIn = isInside(place);
+    bool isAt = isIn;
+    for (const float distance : distances) {
+        for (const Vec3 &way : ways) {
+            isAt = isAt || isInside(place + (way * distance));
+        }
+    }
+    atBuildingFor_ = isAt ? stays : atBuildingFor_;
+    tellInside(isIn);
+}
+
+/* Once for each visit, when the game had some time to put them there. */
+void Crowd::tellInside(bool isIn) {
+    constexpr float each = 0.25F;   /* seconds, as above */
+    constexpr float settles = 3.0F; /* seconds */
+    constexpr float near = 30.0F;   /* metres */
+    const float before = insideFor_;
+    insideFor_ = isIn ? insideFor_ + each : 0.0F;
+    if (before >= settles || insideFor_ < settles) {
+        return;
+    }
+    int32_t own = 0;
+    for (const uintptr_t object : EntityList(EntityKind::Person)) {
+        const Vec3 place = objectPosition(object);
+        own += !isRemoved(object) && object != Player::current().object() &&
+                       place.distance(Player::current().position()) < near && isInside(place)
+                   ? 1
+                   : 0;
+    }
+    char line[64];
+    log(TextWriter(line).append("[street] in a building with ", own, " others").text());
 }
 
 /* The game puts nobody new there as long as it hears this in every frame. */
@@ -132,9 +193,13 @@ void Crowd::empty() {
     constexpr float none = 0.0F;
     constexpr float atFirst = 4.0F; /* seconds, in which all the others go */
     constexpr float later = 0.5F;
-    menu::natives::peopleDensity.call(none);
-    menu::natives::streetPeopleDensity.call(none);
-    menu::natives::scenarioDensity.call(none);
+    lookForBuilding();
+    const bool isAtBuilding = atBuildingFor_ > 0.0F;
+    if (!isAtBuilding) {
+        menu::natives::peopleDensity.call(none);
+        menu::natives::streetPeopleDensity.call(none);
+        menu::natives::scenarioDensity.call(none);
+    }
     menu::natives::trafficDensity.call(none);
     sinceShown_ += frameSeconds();
     untilClear_ -= frameSeconds();
@@ -142,6 +207,8 @@ void Crowd::empty() {
         untilClear_ = later;
         clearStreet(EntityKind::Vehicle);
         clearStreet(EntityKind::Person);
+    } else if (isAtBuilding) {
+        clearStreet(EntityKind::Person); /* whoever comes outside goes before anybody sees them */
     }
 }
 
@@ -233,7 +300,7 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
 
 bool Crowd::isMissing(const Extra &extra) const {
     constexpr float soon = 1.0F; /* seconds: the others may be gone already */
-    return extra.move.id != 0 && extra.look.kind != 0 && !extra.entity && !extra.isTaken && extra.silence <= soon &&
+    return extra.move.id != 0 && extra.look.kind != 0 && !extra.entity && !extra.isTaken && !extra.isInside && extra.silence <= soon &&
            !extra.move.is(StreetMove::Dead) && !isRefused(extra.look.model);
 }
 
@@ -580,6 +647,10 @@ void Crowd::update(const Street *news, List<const Person> players) {
             fadeIn(extra);
             drive(extra);
         } else {
+            if (extra.isInside) {
+                extra.entity.remove(); /* they went in, where the own ones are */
+                continue;
+            }
             fadeIn(extra);
             act(extra, players);
         }

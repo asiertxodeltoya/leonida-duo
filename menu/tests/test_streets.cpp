@@ -1016,6 +1016,45 @@ TEST(theGuestTakesACar) {
     CHECK(flags[slot] != 0); /* but the player does */
 }
 
+/* A robbery needs somebody of this console behind the counter. */
+TEST(thePeopleInAShopAreTheOwnOnes) {
+    constexpr uint32_t atTheCounter = 5U << 18U;
+    startGuest();
+    test::put(menu::natives::interiorAt, +[](NativeContext *context) { /* a shop from 4 to 12 metres away */
+        Vec3 asked;
+        std::memcpy(&asked, context->args, sizeof asked);
+        const float x = asked.x - fake::playerPosition.x;
+        context->result[0].i = x > 4.0F && x < 12.0F ? 7 : 0;
+    });
+    const int32_t clerk = putPerson(9.0F, 0.0F, atTheCounter);
+    putPerson(-9.0F, 0.0F, atTheCounter); /* on the street */
+    const StreetLook looks[] = {lookOf(1, StreetLook::Person), lookOf(2, StreetLook::Person)};
+    StreetMove moves[] = {moveOf(1, 9.0F), moveOf(2, -5.0F)};
+    guestFrames(nullptr, 1);
+    Street street = streetWith(looks, moves);
+    guestFrames(&street, 300);
+    CHECK(flags[clerk] != 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, atTheCounter), 1);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1); /* the one on the street, and nobody twice */
+    const int32_t calls = People::count;
+    guestFrames(&street, 30);
+    CHECK_EQUAL(People::count, calls); /* so the game may put somebody in there */
+    putPerson(-9.0F, 0.0F, atTheCounter);
+    guestFrames(&street, 2);
+    CHECK_EQUAL(countOf(EntityKind::Person, atTheCounter), 1); /* but nobody on the street */
+    moves[1] = moveOf(2, 9.0F); /* they go in */
+    street = streetWith(looks, moves);
+    guestFrames(&street, 5);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+
+    crowd.setMission(true); /* whoever is in there then belongs to the mission of the host */
+    guestFrames(&street, 120);
+    CHECK_EQUAL(countOf(EntityKind::Person, atTheCounter), 0);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
+    CHECK(People::count > calls);
+    crowd.setMission(false);
+}
+
 TEST(whoeverTheHostForgetsIsGone) {
     startGuest();
     Street street = usualStreet();

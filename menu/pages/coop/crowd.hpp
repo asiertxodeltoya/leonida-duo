@@ -13,6 +13,9 @@ class Crowd {
      * stand for each player here, also the one of this console. */
     void update(const Street *news, ol::List<const ol::Person> players);
 
+    /* Whether the host plays a mission. Then the people in buildings are those of the host too. */
+    void setMission(bool on) { isMission_ = on; }
+
     /* Takes all of them out of the world, and gives the streets back to the game. */
     void leave();
 
@@ -74,6 +77,7 @@ class Crowd {
         float fallen = 0.0F;    /* seconds since they died only here */
         bool isDown = false;    /* as they died on the console of the host */
         bool isCowering = false;
+        bool isInside = false; /* of a building, where each console has people of its own */
         bool isTaken = false; /* the player drives away with it */
         float fading = -1.0F; /* seconds since it began to appear, or below 0 once it is all there */
     };
@@ -84,6 +88,8 @@ class Crowd {
     [[nodiscard]] const Extra *find(uint16_t id) const;
     void empty();
     void clearStreet(ol::EntityKind kind);
+    void lookForBuilding();
+    void tellInside(bool isInside);
     void remove(Extra &extra);
     [[nodiscard]] bool isDriven(const ol::Vehicle &vehicle) const;
     [[nodiscard]] bool canStay(const Extra &extra) const;
@@ -123,6 +129,10 @@ class Crowd {
     float silence_ = 0.0F; /* seconds since the host said something */
     float sinceShown_ = 0.0F;
     float untilClear_ = 0.0F;
+    float untilLook_ = 0.0F;
+    float atBuildingFor_ = 0.0F; /* seconds for which the player still counts as at one */
+    float insideFor_ = 0.0F;     /* seconds that the player is in one */
+    bool isMission_ = false;
     bool isKnown_ = false;
     bool isShown_ = false;
 };

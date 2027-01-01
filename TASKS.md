@@ -43,4 +43,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | The game closed by itself, maybe as both menus change the looks | 0.9.1 | A, see 0.9.2 |
 | Trains lie in a heap, and cars change when somebody gets out | 0.10.0 | jorcer05: put right in 0.10.1, the trains were not looked at again |
 | The host may not get the star for what a guest did | 0.9.2 | A, see 0.9.2 |
+| One of two friends sees nobody in a place that they want to rob | 0.10.2 | A, see 0.10.3: not tried on a console yet |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |
