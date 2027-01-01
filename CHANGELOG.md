@@ -29,14 +29,17 @@ cars of several trains lay in a heap at a level crossing, and were thrown into t
 `theHostTakesACarFromTheStreetsOfAGuest` are new, and two others go on until both got out. They fail without the change.
 All of `make test`, `texts-check` and `number-types` pass.
 
-**Console:** not tried yet.
+**Console:** tried on one with the pretend host for six minutes, by the player who saw the faults. Driving is fine, at up
+to 154 km/h, and "when I get out, everything is in its place". They got out three times, and the log has no change of the
+streets there any more. Not tried: a real friend, what a passenger sees, and the host who drives with a guest. Nobody
+has said yet that they saw a train pass by.
 
 **Open:**
 
 - A guest who comes alone in a car, and gets out near the host, still changes to the streets of the host in plain sight.
 - Two players near each other may see a train in different places, or only one of them sees it.
 - That the trains come from this is concluded from the code and a picture of the heap, not from the log.
-- Whether the copies of the host's cars move in jerks by themselves is not known. The pretend host has cars that drive
+- Whether the copies of the cars of a host move in jerks by themselves is not known. The pretend host has cars that drive
   in small circles, through walls too, so they say little about it.
 
 ## 0.10.0
