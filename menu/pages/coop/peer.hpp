@@ -38,7 +38,9 @@ struct PeerState {
     uint16_t shots; /* how many so far */
     int16_t aim[3]; /* where they aim or shot last, in centimetres from them */
     uint16_t foe;   /* somebody on the streets whom they fight, by the id there, or 0 */
-    uint16_t unused[3];
+    uint8_t leader; /* only said by the host: whose streets those on foot have, by the number of the player */
+    uint8_t unused1;
+    uint16_t unused2[2];
 
     static constexpr uint8_t nobody = 0xff;
     static constexpr int32_t fullHealth = 1000; /* in the unit of `harm` */

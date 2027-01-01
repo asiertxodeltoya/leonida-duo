@@ -4,7 +4,7 @@
 It joins a host like another console does, and walks around them: standing, walking, running and jumping in turns. With
 --host it is the host, for the other way round, with a few people and cars around the player. With --fights they stand
 close and hit the player there now and then. With --hurts they hurt the nearest person on the streets of the host. With
---rides they get into the vehicle of the player, and with --drives they come in one of their own, wait for the player to
+--rides they get into the vehicle of the player, also as the host, and with --drives they come in one of their own, wait for the player to
 get in, and drive around. From then on the streets are theirs, with --people and --cars around the start. With --gives the player gets that many dollars from them, and with --wanted the police. With
 --waypoint they set one on the map, 300 metres to the north of the player. With --shoots they fire a
 pistol, and with --does they do something while they stand. --name gives the first of them another name.
@@ -36,7 +36,7 @@ PROTOCOL = 1
 HELLO, WELCOME, REFUSE, STATE, BYE = range(1, 6)
 HOST, GUEST = range(2)
 HEADER = struct.Struct("<IBBBBQIIIHBB")
-PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4IIIIIH3hH6x")
+PEER_STATE = struct.Struct("<3f3f2fQIII16sBBH4H4IIIIIH3hHB5x")
 STREET = struct.Struct("<3f4BHbBHH")
 STREET_LOOK = struct.Struct("<HBBIIIQ")
 STREET_MOVE = struct.Struct("<HBB3h3hIHbB")
@@ -421,6 +421,7 @@ class Walk:
     def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
                  waypoint: bool = False, title: str = "", shoots: bool = False, does: str = "") -> None:
         self.index = index
+        self.leader = 0  # whose streets the host has
         self.title = title or NAMES[index]
         self.gives, self.stars = gives, stars
         self.weapon = PISTOL if shoots else 0
@@ -460,7 +461,7 @@ class Walk:
         return PEER_STATE.pack(*place, *way, *front[:2], self.look(theirs), 0, flags, self.jumps,
                                self.title.encode(), opponent, stars, theirs[15], *harm,
                                *[given] * (MOST_FRIENDS + 1), self.weapon, self.waypoint, 0, self.thing, self.shots,
-                               *(round(part * 1500) for part in front[:2]), 0, 0)
+                               *(round(part * 1500) for part in front[:2]), 0, 0, self.leader)
 
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.time += seconds
@@ -517,7 +518,7 @@ def main() -> None:
     parser.add_argument("--friends", type=int, default=1, choices=range(1, MOST_FRIENDS + 1), help="how many to play")
     parser.add_argument("--fights", action="store_true", help="hit the player, for 3 %% of their health every 2 seconds")
     parser.add_argument("--hurts", action="store_true", help="hurt people on the streets of the host")
-    parser.add_argument("--rides", action="store_true", help="get into the vehicle of the host")
+    parser.add_argument("--rides", action="store_true", help="get into the vehicle of the host, or of the guest")
     parser.add_argument("--drives", action="store_true", help="come in a car, and take the host along")
     parser.add_argument("--gives", type=int, default=0, help="how many dollars everybody gets")
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
@@ -567,7 +568,14 @@ def main() -> None:
                 if friend.session:
                     for player, walk in walkers:
                         content = walk.step(friend.theirs, each, 1 if args.host else 0) if friend.theirs else b""
-                        if content and player == 0:
+                        if content and player == 0 and args.rides and friend.street.ride and friend.street.seat == -1:
+                            walk.leader = 1  # also once they got out
+                            content = walk.pack(friend.theirs, friend.theirs[:3], friend.theirs[3:6],
+                                                friend.theirs[6:8], ALIVE | RIDING)
+                            content += guest_end({}, (friend.street.ride, 0))
+                        elif content and player == 0 and walk.leader:
+                            content += guest_end({})
+                        elif content and player == 0:
                             content += bytes(OWN_PLACE.size) + extras.step(friend.theirs, each)
                         elif content:
                             harm, ride, vehicle, streets = {}, (0, 0), b"", b""

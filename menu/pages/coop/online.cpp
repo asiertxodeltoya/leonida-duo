@@ -46,6 +46,7 @@ uint16_t harmDone[mostPlayers]; /* to each of them so far, as in PeerState */
 Person shielded; /* the player, whom those who stand for the friends cannot hurt */
 uint32_t shieldedAt; /* the frame in which the game was last told */
 Lead lead;           /* whose streets are here */
+HostLead hostLead;   /* only on the console of the host */
 Shepherd shepherd;   /* while others have those of this console */
 Crowd crowd;         /* while they are those of another one */
 uint32_t streetNumbers[mostPlayers]; /* of the last message with the streets, from each player */
@@ -170,6 +171,7 @@ void leaveFriends() {
     marks.hideFriends();
     marks.stopSharing();
     lead.forget();
+    hostLead.forget();
     isOnMission = false;
     vehicleToldFor = 0.0F;
     ownTakenFor = 0.0F;
@@ -424,13 +426,33 @@ bool isHostOnMission() {
     return role == LinkRole::Host ? isOnMission : friends[0].isKnown() && friends[0].state().is(PeerState::OnMission);
 }
 
+/* As it comes from another console, it may be somebody who is not here. */
+Travellers everybody() {
+    int32_t ofHost = role == LinkRole::Host ? hostLead.leader() : 0;
+    if (role == LinkRole::Guest && friends[0].isKnown()) {
+        const int32_t told = friends[0].state().leader;
+        ofHost = told < mostPlayers && (told == ownPlayer() || isPlayerHere(told)) ? told : 0;
+    }
+    return {.rides = rides, .ofHost = ofHost, .isHostOnMission = isHostOnMission()};
+}
+
+void updateHostLead() {
+    if (role != LinkRole::Host) {
+        return;
+    }
+    const int32_t leader = hostLead.leader();
+    const bool isHere = leader == 0 || friends[leader].isKnown();
+    const float distance = leader == 0 ? 0.0F : Player::current().distanceTo(friends[leader].state().place());
+    hostLead.update(rides, isHere ? distance : -1.0F, isOnMission);
+}
+
 bool isOwnLead() {
     return lead.leader() == ownPlayer();
 }
 
 /* The host always tells, as nobody else would for those on foot. */
 bool hasFollowers() {
-    return role == LinkRole::Host || isFollowed(ownPlayer(), rides, isHostOnMission());
+    return role == LinkRole::Host || isFollowed(ownPlayer(), everybody());
 }
 
 /* The parts of the own vehicle do not fit beside the streets, so everybody has to know them before. */
@@ -478,6 +500,8 @@ void sendOwnState() {
     if (const int32_t own = ownPlayer(); own >= 0 && own < mostPlayers) {
         rides[own] = ride;
     }
+    updateHostLead();
+    state.leader = static_cast<uint8_t>(hostLead.leader());
     static OwnVehicle vehicle;
     garage.write(vehicle);
     const bool isTold = isVehicleTold();
@@ -686,9 +710,10 @@ void shareStreets() {
 }
 
 void updateStreets() {
-    /* Whoever made them has to hear first that the player drives away with one of the vehicles. */
-    if (!crowd.isTaking() || leaderOf(ownPlayer(), rides, isHostOnMission()) != ownPlayer()) {
-        lead.update(leaderOf(ownPlayer(), rides, isHostOnMission()));
+    const int32_t wanted = leaderOf(ownPlayer(), everybody());
+    /* Whoever made them has to hear first that a guest drives away with one of the vehicles. */
+    if (!crowd.isTaking() || role == LinkRole::Host || wanted != ownPlayer()) {
+        lead.update(wanted);
     }
     if (isOwnLead()) {
         crowd.release();

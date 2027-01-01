@@ -1,6 +1,7 @@
 #include "coop/shepherd.hpp"
 
 #include "coop/arms.hpp"
+#include "coop/glide.hpp"
 
 using namespace ol;
 
@@ -86,6 +87,9 @@ float Shepherd::scoreOf(EntityKind kind, uintptr_t object, const Vec3 &center) c
             if (each && each == vehicle) {
                 return notWanted;
             }
+        }
+        if (isOnRails(vehicle)) {
+            return notWanted;
         }
         if (vehicle == Player::current().lastVehicle()) {
             return -notWanted; /* they may come back to it */

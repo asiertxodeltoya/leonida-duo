@@ -21,7 +21,7 @@ bool isComplete(uintptr_t person) {
 /* Parked vehicles stay, as the host does not tell about theirs. The one that the player just left stays too. */
 bool isTraffic(const Entity &entity) {
     const Vehicle vehicle(entity.handle());
-    return !vehicle.isSeatFree(seats::driver) && vehicle != Player::current().lastVehicle();
+    return !vehicle.isSeatFree(seats::driver) && !isOnRails(vehicle) && vehicle != Player::current().lastVehicle();
 }
 
 /* Those in a vehicle go when it is gone, or it would stand there without a driver. */

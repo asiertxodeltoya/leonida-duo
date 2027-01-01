@@ -4,6 +4,41 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.10.1
+
+The work of jorcer05, on top of 0.10.0. All consoles need this version, as the messages changed.
+
+**What:** trains are left alone, and the streets stay as they are when somebody gets out of a car.
+
+**Why:** tried on a console with 0.10.0. The player drove for five minutes as the guest, with the pretend host beside
+them: "when I drive, it goes well". But each time they got out, cars appeared out of nothing and moved in jerks. And the
+cars of several trains lay in a heap at a level crossing, and were thrown into the air.
+
+**How:**
+
+- `isOnRails` in `glide`: a console that has the streets of somebody else took away all vehicles with a driver. Of a train
+  that is only the engine. Its cars stayed on the rails, and the game made the next train in the same place. Nobody
+  takes trains away now, and nobody tells about theirs. So each console has trains of its own.
+- `HostLead` in `lead`: once the host rode with a guest, the streets stay those of that guest, also when one of them gets
+  out. Before, they became those of the host at once, and all that was around was taken away and made anew. They become
+  those of the host when the host takes a wheel, is more than 100 m away from that guest, or a mission begins.
+- The host says in `PeerState::leader` whose streets those on foot have, so that all consoles agree.
+- `coop_friend.py --host --rides` gets into the car of the guest, and keeps their streets.
+
+**Tests:** `nobodyTakesATrainApart`, `theStreetsOfADriverStayWhenSomebodyGetsOut` and
+`theHostTakesACarFromTheStreetsOfAGuest` are new, and two others go on until both got out. They fail without the change.
+All of `make test`, `texts-check` and `number-types` pass.
+
+**Console:** not tried yet.
+
+**Open:**
+
+- A guest who comes alone in a car, and gets out near the host, still changes to the streets of the host in plain sight.
+- Two players near each other may see a train in different places, or only one of them sees it.
+- That the trains come from this is concluded from the code and a picture of the heap, not from the log.
+- Whether the copies of the host's cars move in jerks by themselves is not known. The pretend host has cars that drive
+  in small circles, through walls too, so they say little about it.
+
 ## 0.10.0
 
 The work of jorcer05, on top of 0.9.2. All consoles need this version, as the messages changed.
@@ -41,9 +76,10 @@ the game makes them for the place and the view of the host. Sending them sooner 
 **Tests:** four in `test_lead.cpp` and four in `test_streets.cpp` are new. `theHostRidesWithAGuest` changed, as the host
 does not tell about the streets there any more. All of `make test`, `texts-check` and `number-types` pass.
 
-**Console:** not tried yet, on none. Look at:
+**Console:** a guest drove for five minutes with the pretend host beside them, at up to 150 km/h. Cars did not pop up any
+more, says the player. Getting out broke it, see 0.10.1. Not tried with a real friend. Look at:
 
-- cars ahead while a guest drives with the host beside them, and whether textures load quicker
+- what a passenger sees
 - the moment in which somebody takes the wheel or gets out: some cars change then
 - `[street] now made by player` in the log, and `[street] a mission`, which must not come without a mission
 

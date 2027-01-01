@@ -538,7 +538,9 @@ PeerState friendAt(const Vec3 &position, const Vec3 &velocity = {}, const char *
         .shots = 0,
         .aim = {},
         .foe = 0,
-        .unused = {},
+        .leader = 0,
+        .unused1 = 0,
+        .unused2 = {},
     };
     std::strcpy(state.name, name);
     return state;

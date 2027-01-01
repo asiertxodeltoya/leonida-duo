@@ -57,6 +57,11 @@ void glide(const Vehicle &vehicle, const Vec3 &place, const Vec3 &way, const Str
     vehicle.setSpin(lack * turnsIn);
 }
 
+bool isOnRails(const Vehicle &vehicle) {
+    const VehicleInfo *const info = infoOf(static_cast<VehicleModel>(vehicle.model()));
+    return info && info->kind == VehicleKind::Train;
+}
+
 void clearSpotOf(const Vehicle &vehicle) {
     constexpr float tooNear = 2.5F; /* metres */
     const Vec3 place = vehicle.position();
@@ -65,7 +70,7 @@ void clearSpotOf(const Vehicle &vehicle) {
             continue;
         }
         const Vehicle other(Entity::of(object).handle());
-        if (other != vehicle && other.isStreetLife() && other.isSeatFree(seats::driver) &&
+        if (other != vehicle && other.isStreetLife() && other.isSeatFree(seats::driver) && !isOnRails(other) &&
             other != Player::current().lastVehicle()) {
             other.remove();
         }

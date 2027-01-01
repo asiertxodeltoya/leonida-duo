@@ -18,6 +18,10 @@ class Track {
     ol::Vec3 place_;
 };
 
+/* Trains stay those of each console. The game makes a new one as soon as a part of one is gone, in the place of what is
+ * left of it, and they throw each other into the air. */
+bool isOnRails(const ol::Vehicle &vehicle);
+
 /* Takes the parked ones of this console out of the way of a vehicle that was just made here for another console, as each
  * console parks its own ones. Two in one place would throw each other around. */
 void clearSpotOf(const ol::Vehicle &vehicle);
