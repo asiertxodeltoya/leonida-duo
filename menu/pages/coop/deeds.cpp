@@ -105,6 +105,15 @@ bool isGun(uint32_t weapon) {
     return info && info->kind <= WeaponKind::MachineGun;
 }
 
+uint32_t toolOf(const PeerState &state) {
+    if (state.act[0] != 0) {
+        return 0;
+    }
+    const bool isTool =
+        state.act[1] == watching && isAnyOf(state.weapon, Weapon::Binoculars, Weapon::HighTechBinoculars);
+    return state.act[1] == fishing ? static_cast<uint32_t>(Weapon::FishingRod) : isTool ? state.weapon : 0;
+}
+
 /* --- On the console of the player ------------------------------------------------------------ */
 
 void Deeds::aim(PeerState &state) {
@@ -240,7 +249,7 @@ void Replay::begin(const Person &person) {
     }
 }
 
-bool Replay::act(const Person &person, const PeerState &state) {
+bool Replay::act(const Person &person, const PeerState &state, bool hasTool) {
     constexpr float near = 1.5F;       /* metres: they have to get there first */
     constexpr float hasStarted = 1.5F; /* seconds */
     const bool isThere = state.way().length() < standing && person.position().distance(state.place()) < near;
@@ -260,9 +269,11 @@ bool Replay::act(const Person &person, const PeerState &state) {
     if (!isWanted) {
         return false;
     }
-    since_ += frameSeconds();
+    since_ += hasBegun_ ? frameSeconds() : 0.0F;
     if (!hasBegun_) {
-        begin(person);
+        if (hasTool) {
+            begin(person);
+        }
     } else if (file_ == 0 && name_ == eating && !isChecked_ && since_ >= hasStarted) {
         isChecked_ = true;
         if (areKnown(needs<taskNeeds>) && !isDoing(person, TaskKind::ThingToDo)) {

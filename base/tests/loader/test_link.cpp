@@ -220,6 +220,25 @@ TEST(aGoodbyeIsNoticedAtOnce) {
     CHECK_EQUAL(host.box->players, 1U);
 }
 
+TEST(whoComesLaterHearsNothingOld) {
+    Console host;
+    Console guest;
+    CHECK(connect(host, guest));
+    host.say("old");
+    CHECK(pollUntil(host, guest, [&] { return guest.heard() == "old"; }));
+    guest.wish(LinkRole::Off);
+    CHECK(pollUntil(host, guest, [&] { return host.status() == LinkStatus::Waiting; }));
+    host.say("still old"); /* the menu notices it a little later */
+    host.link->poll();
+    Console next;
+    next.wish(LinkRole::Guest, host.address(), host.code());
+    CHECK(pollUntil(host, next, [&] { return next.status() == LinkStatus::Connected; }));
+    CHECK(!pollUntil(host, next, [&] { return !next.heard().empty(); }, 150ms));
+    host.say("new");
+    CHECK(pollUntil(host, next, [&] { return !next.heard().empty(); }));
+    CHECK(next.heard() == "new");
+}
+
 TEST(theyFindEachOtherAgain) {
     Console host;
     Console guest;

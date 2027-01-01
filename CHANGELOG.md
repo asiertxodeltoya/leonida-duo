@@ -64,7 +64,9 @@ they aim, and whom on the street they fight.
   1 point of harm, as the console of the shooter tells what it really hurts. Also from a vehicle. No launchers and
   nothing thrown, as an explosion would hurt people a second time.
 - **Crouching:** with what "Stay crouched" uses, which is in `common/crouch` now.
-- **Fishing and binoculars:** by what they hold, with `ped_do`.
+- **Fishing and binoculars:** by what they hold, with `ped_do`. They first take the rod or the binoculars, and only begin
+  once they have it, or after 2.5 seconds.
+- **Nothing in their hands:** when they do not put a weapon away within 1.5 seconds, it is hidden.
 - **Eating, drinking, smoking:** when there is one less in the bag. Nothing tells which animation the game plays, so
   others see the usual one for 6 seconds. `stand_eat` is a guess: if the game has no such thing, they drink instead.
 - **Animations of the menu,** and those of the game that are in the lists of the menu, such as sitting somewhere.
@@ -73,13 +75,23 @@ they aim, and whom on the street they fight.
 - What comes from another console is only played when this menu has it in its lists.
 - `coop_friend.py` has `--shoots` and `--does stand_fishing`.
 
-**Tests:** four new ones in `test_coop.cpp`, and one in `test_streets.cpp`.
+- **Who connects later hears nothing old:** the loader of the host sent the last message of the connection before, so a
+  friend could appear at the old place for a moment. It skips that one now.
+
+**Tests:** six new ones in `test_coop.cpp`, one in `test_streets.cpp`, and one in `test_link.cpp`.
 
 **Building:** on firmware 14.42, a file made with v0.50 of the PS5 payload SDK ends before it does anything, as that version
 only knows firmwares up to 14.22. The build of 23 December (`dfcd88c5`) knows it. `CLAUDE.md` says so now.
 
-**Console:** not tried yet. Look at: shots from standing, running and a car; whether people here lose more health than
-they should; whether the weapon is in their hands in time; eating (the guess), and fishing.
+**Console:** tried on firmware 14.42 with one console and the pretend friend, before the two last changes about hands and
+old messages.
+
+- Seen on the screen: the friend with their looks and the pistol in their hands, the flashes, the bullets, and the hits
+  on the player.
+- Told by the console: crouching, aiming, three shots, and the harm of a hit.
+- Wrong: they made the moves of fishing with the pistol in their hands, and no rod. That is what the changes are for.
+- **Not tried yet:** the rod after these changes, eating and the other things, blows at people on the street, shots from a
+  car, whether people here lose more health than they should, and all of it with a second console.
 
 **Open:**
 

@@ -8,6 +8,9 @@
 /* Whether the other consoles can show its shots. What explodes would hurt people there too, so that is left out. */
 bool isGun(uint32_t weapon);
 
+/* What somebody needs in their hands for what they do in one place, or 0. */
+uint32_t toolOf(const PeerState &state);
+
 /* On the console of that player. */
 class Deeds {
   public:
@@ -44,8 +47,9 @@ class Deeds {
 /* On the others, for the one who stands for that player. */
 class Replay {
   public:
-    /* Returns whether they are busy in one place, so nobody should tell them to walk. */
-    bool act(const ol::Person &person, const PeerState &state);
+    /* Returns whether they are busy in one place, so nobody should tell them to walk. They only begin once they have
+     * the tool, as they do not change what is in their hands any more then. */
+    bool act(const ol::Person &person, const PeerState &state, bool hasTool);
 
     /* Also from a vehicle. */
     void shoot(const ol::Person &person, const PeerState &state);

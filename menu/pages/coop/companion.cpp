@@ -361,8 +361,9 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
         menu::natives::entityOnlyHurtByPlayer.call(person_, true, 0);
     }
     measureHarm();
-    if (replay_.act(person_, state)) {
-        arms_.hold(person_, 0); /* they have something else in their hands */
+    const uint32_t tool = toolOf(state);
+    if (replay_.act(person_, state, arms_.isDone(tool))) {
+        arms_.hold(person_, tool);
         mirror_.forget();
         return;
     }

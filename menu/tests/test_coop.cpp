@@ -899,23 +899,39 @@ namespace {
 using Bullet = test::Recorded<menu::natives::bullet>;
 using Shooting = test::Recorded<menu::natives::pedShooting>;
 using DoThing = test::Recorded<menu::natives::pedDo>;
+using ShowWeapon = test::Recorded<menu::natives::pedWeaponVisible>;
 
 constexpr auto pistol = static_cast<uint32_t>(Weapon::GirardiES18);
 constexpr uint32_t fishing = textKeyOf("stand_fishing");
-uint32_t inHands; /* of everybody */
+uint32_t inHands;  /* of the friend */
+uint32_t ownHands; /* of the player */
+bool letsGo;       /* whether they change what is in their hands */
 int32_t apples;
 
 void startArmed(uint32_t weapon) {
     startConnected();
     test::putRest(needs<Inventory::weaponNeeds, Inventory::itemNeeds, shotNeeds, menu::natives::bullet,
-                        menu::natives::pedDo, menu::addresses::weaponFind>);
+                        menu::natives::pedDo, menu::natives::pedWeaponVisible, menu::addresses::weaponFind>);
+    ShowWeapon::use();
     Bullet::use();
     Shooting::use();
     DoThing::use();
     inHands = weapon;
+    ownHands = weapon;
+    letsGo = true;
+    test::put(natives::pedHasWeapon, +[](NativeContext *context) { context->result[0].u = 1; });
     test::put(
-        natives::pedCurrentWeapon,
-        +[](NativeContext *context) { *reinterpret_cast<uint32_t *>(context->args[2].u) = inHands; });
+        natives::pedEquipWeapon, +[](NativeContext *context) {
+            constexpr uint32_t bareHands = 0xa2719263;
+            if (letsGo) {
+                inHands = context->args[2].u == bareHands ? 0 : static_cast<uint32_t>(context->args[2].u);
+            }
+        });
+    test::put(
+        natives::pedCurrentWeapon, +[](NativeContext *context) {
+            const bool isPlayer = context->args[0].u == fake::player.lo;
+            *reinterpret_cast<uint32_t *>(context->args[2].u) = isPlayer ? ownHands : inHands;
+        });
     test::put(menu::addresses::weaponFind, +[](Weapon /*weapon*/) { return uintptr_t{1}; });
     static InventoryData bag;
     static const InventoryData *component[4] = {nullptr, nullptr, nullptr, &bag};
@@ -998,11 +1014,42 @@ TEST(aFriendFishes) {
     CHECK_EQUAL(DoThing::count, 1);
 }
 
+TEST(aFriendTakesTheRodBeforeTheyFish) {
+    startArmed(pistol);
+    letsGo = false;
+    PeerState state = friendAt(place);
+    state.weapon = pistol;
+    framesOf(state, 30);
+    state.weapon = static_cast<uint32_t>(Weapon::FishingRod);
+    state.act[1] = fishing;
+    framesOf(state, 40);
+    CHECK_EQUAL(DoThing::count, 0); /* with a pistol in their hands */
+    letsGo = true;
+    framesOf(state, 60);
+    CHECK_EQUAL(inHands, static_cast<uint32_t>(Weapon::FishingRod));
+    CHECK_EQUAL(DoThing::count, 1);
+    CHECK_EQUAL(ShowWeapon::count, 0);
+}
+
+TEST(aWeaponThatStaysInTheirHandsIsHidden) {
+    startArmed(pistol);
+    letsGo = false;
+    framesOf(friendAt(place), 300);
+    CHECK_EQUAL(ShowWeapon::count, 1);
+    CHECK(ShowWeapon::argument<Handle>(0) == Entities::handle(partnerSlot));
+    CHECK_EQUAL(ShowWeapon::args[2].u, 0U);
+    PeerState state = friendAt(place);
+    state.weapon = pistol;
+    framesOf(state, 60);
+    CHECK_EQUAL(ShowWeapon::count, 2);
+    CHECK_EQUAL(ShowWeapon::args[2].u, 1U);
+}
+
 TEST(tellsWhatThePlayerDoes) {
     startArmed(static_cast<uint32_t>(Weapon::FishingRod));
     framesOf(friendAt(place), 80);
     CHECK_EQUAL(ownMessage().act[1], fishing);
-    inHands = 0;
+    ownHands = 0;
     framesOf(friendAt(place), 80);
     CHECK_EQUAL(ownMessage().act[1], 0U);
     apples--;

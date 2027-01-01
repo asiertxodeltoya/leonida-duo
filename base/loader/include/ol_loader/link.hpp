@@ -79,6 +79,7 @@ class Link {
     void deliver(uint32_t player, std::span<const uint8_t> content);
     void call();
     void sendStates();
+    void skipMessage();
     void sendTo(Session &session, link::Kind kind, uint32_t player, std::span<const uint8_t> content, bool hasEcho);
     void send(const link::Key &key, const link::Header &header, std::span<const uint8_t> content,
               const sockaddr_in &to) const;

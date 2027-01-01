@@ -117,8 +117,11 @@ void Link::poll() {
     dropSilent();
     if (!sessions_.empty()) {
         sendStates();
-    } else if (role_ == LinkRole::Guest) {
-        call();
+    } else {
+        skipMessage();
+        if (role_ == LinkRole::Guest) {
+            call();
+        }
     }
     if (role_ == LinkRole::Host) {
         tellPlayers(0, playersHere());
@@ -463,6 +466,13 @@ void Link::call() {
     nextCall_ = Clock::now() + timeBetweenCalls;
     send(codeKey_, {.kind = Kind::Hello, .sender = Sender::Guest, .session = guestNumber_},
          bytesOf(greetingOf(wish_, console_)), hostAddress_);
+}
+
+/* While nobody is there. What the menu said last to those who were must not be the first that the next one hears. */
+void Link::skipMessage() {
+    message_.clear();
+    const uint64_t number = box_ + offsetof(LinkBox, out) + offsetof(LinkParcel, number);
+    messageNumber_ = process_.read<uint32_t>(number).value_or(messageNumber_);
 }
 
 /* The game may stand still, such as in its pause menu. The old message goes on, so that the two stay connected. */
