@@ -31,8 +31,15 @@ All of `make test`, `texts-check` and `number-types` pass.
 
 **Console:** tried on one with the pretend host for six minutes, by the player who saw the faults. Driving is fine, at up
 to 154 km/h, and "when I get out, everything is in its place". They got out three times, and the log has no change of the
-streets there any more. Not tried: a real friend, what a passenger sees, and the host who drives with a guest. Nobody
-has said yet that they saw a train pass by.
+streets there any more.
+
+Then the other way round, with the player as the host and the pretend friend as a guest. The player liked what they saw,
+without a word on each part. According to the logs, the friend ate, drank, crouched and hit somebody on the street, who
+lost health each time. They rode along twice, and then drove the player 1.2 km back on the same road, at 20 to 33 km/h,
+with three cars ahead that the console of the friend told about. The player stayed in the seat all the way.
+
+Not tried: a real friend, two consoles over the internet, and the usual traffic as a passenger sees it. Nobody has said
+yet that they saw a train pass by.
 
 **Open:**
 
