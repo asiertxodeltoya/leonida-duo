@@ -18,13 +18,18 @@ beside each other, so nearly all of the police went after the host: up to 8, and
 - `Shepherd::targetOf` picks for each of them whoever has the fewest of the police so far, among those with stars who are
   within 15 metres of the nearest one. So friends who are apart each have those who are near them. One of the police only
   changes their mind when that evens things out.
+- Those who are sent after a guest mind nothing else meanwhile (`pedIgnoreEvents`). Before that, they went back to the
+  player here at once: on a console 8 or 9 went after the host and at most 1 after the guest. They mind everything again
+  when they are not sent after a guest any more, or when the streets are somebody else's.
+- The log tells how many were sent, and whom they fight: `[street] police sent after guests`.
 - The game lets somebody fight several at once. The others are now told of the one they were sent after.
 - The messages are the same as in 0.14.0. The console that makes the streets decides, but all should have the same version.
 
-**Tests:** all pass: 1204 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
-`number-types`. The four new ones fail without the change.
+**Tests:** all pass: 1205 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`. The new ones fail without the change.
 
-**Console:** not tried yet. 0.14.0 was, on firmware 14.42 with a pretend friend:
+**Console:** a first build was tried with a pretend friend, and its police went back to the host (see above). This one
+was not tried yet. 0.14.0 was, on firmware 14.42 with a pretend friend:
 
 | As a guest | |
 |---|---|

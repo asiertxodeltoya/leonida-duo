@@ -43,6 +43,7 @@ int8_t seatOf(const Person &person) {
 
 void Shepherd::forget() {
     for (Shared &shared : shared_) {
+        callBack(shared);
         shared = {};
     }
     for (Person &each : players_) {
@@ -59,6 +60,8 @@ void Shepherd::forget() {
     untilPart_ = 0.0F;
     crimes_ = 0;
     told_ = 0;
+    toldPolice_ = 0;
+    untilPolice_ = 0.0F;
     setStars({});
     part_ = {};
 }
@@ -141,6 +144,7 @@ void Shepherd::choose(EntityKind kind, List<Shared> places, List<Candidate> best
             shared.isWanted = shared.isWanted || (object != 0 && each.object == object);
         }
         if (!shared.isWanted) {
+            callBack(shared);
             shared = {};
         }
     }
@@ -260,20 +264,73 @@ uint8_t Shepherd::targetOf(const Shared &shared, const Person &person) const {
     return stays ? shared.target : best;
 }
 
-/* The game itself has them go after the player here. */
+/* They mind everything again, and the game decides what they do. */
+void Shepherd::callBack(Shared &shared) {
+    if (!shared.isSent) {
+        return;
+    }
+    shared.isSent = false;
+    if (shared.entity) {
+        const Person person(shared.entity.handle());
+        menu::natives::pedIgnoreEvents.call(person, false);
+        person.stop();
+    }
+}
+
+/* How well the police obey cannot be seen in any other way. */
+void Shepherd::tellPolice() {
+    constexpr float each = 5.0F; /* seconds */
+    untilPolice_ -= frameSeconds();
+    if (untilPolice_ > 0.0F) {
+        return;
+    }
+    untilPolice_ = each;
+    int32_t sent = 0;
+    int32_t obey = 0;
+    int32_t here = 0;
+    for (const Shared &shared : shared_) {
+        if (!shared.isSent || !shared.entity || shared.target >= mostPlayers || !players_[shared.target]) {
+            continue;
+        }
+        const Person person(shared.entity.handle());
+        sent++;
+        obey += menu::natives::pedInCombat.call<bool>(person, players_[shared.target]) ? 1 : 0;
+        here += menu::natives::pedInCombat.call<bool>(person, Player::current()) ? 1 : 0;
+    }
+    const int32_t all = (sent * most * most) + (obey * most) + here;
+    if (all != toldPolice_) {
+        char line[96];
+        log(TextWriter(line)
+                .append("[street] police sent after guests ", sent, ", fight them ", obey, ", fight the player here ",
+                        here)
+                .text());
+        toldPolice_ = all;
+    }
+}
+
+/* The game itself has them go after the player here, and sends them back there whenever they notice them. So those who
+ * go after a guest mind nothing else meanwhile. */
 void Shepherd::chase(Shared &shared, const Person &person) {
     constexpr uint32_t untilNext = 5 * 60; /* frames */
     const uint8_t before = shared.target;
     shared.target = targetOf(shared, person);
     if (shared.target == PeerState::nobody || shared.target == ownPlayer()) {
+        callBack(shared);
         return;
     }
     const bool isTooSoon = shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext;
     const Person &guest = players_[shared.target];
-    if ((shared.target == before && isTooSoon) || menu::natives::pedInCombat.call<bool>(person, guest)) {
+    const bool isHere = menu::natives::pedInCombat.call<bool>(person, Player::current());
+    const bool obeys = shared.isSent && !isHere && menu::natives::pedInCombat.call<bool>(person, guest);
+    if (shared.target == before && (isTooSoon || obeys)) {
         return;
     }
     shared.chasesAt = frameNumber();
+    shared.isSent = true;
+    menu::natives::pedIgnoreEvents.call(person, true);
+    if (isHere) {
+        person.stop(); /* or they would go on with the player here */
+    }
     person.attack(guest);
 }
 
@@ -337,6 +394,7 @@ void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
         examined_ = (examined_ + 1) % most;
         examine(shared_[examined_]);
     }
+    tellPolice();
     untilPart_ -= frameSeconds();
 }
 
