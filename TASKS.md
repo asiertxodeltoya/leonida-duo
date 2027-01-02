@@ -17,7 +17,7 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Its changes of looks and clothes, shown to friends | | `disguise`, `peer` | free |
 | Parked vehicles of the host | | `shepherd`, `crowd` | free: they are different ones on each console |
 | Shots, crouching, fishing, eating and other things that friends do | jorcer05 | `deeds` (new), `companion` | in 0.10.0, tried on a console with the pretend friend; shots from a vehicle and a real friend are not |
-| The pose of aiming | A | `mirror`, `companion` | in 0.12.5, works on a console with the pretend friend; not tried with a real one |
+| The pose of aiming, and shots of their own gun | A | `mirror`, `companion`, `deeds` | in 0.12.8, works on a console with the pretend friend; the gun is still down a second after they raise it while they walk; not tried with a real one |
 | Weapons: aiming out of a vehicle, what is thrown, and what explodes | | `deeds` | free: natives for it are in vi-natives, see 0.12.5 |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
 | Friends look natural: reload, look at whom they talk to, take cover, climb, use the phone | | `deeds`, `mirror` | free, one at a time: vi-natives has a native for each |

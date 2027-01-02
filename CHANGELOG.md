@@ -26,9 +26,11 @@ On the branch `loaded-gun`, on top of 0.12.7.
 
 **Console:** 60 seconds in a shop on firmware 14.42 with the pretend friend, without a crash or police. **The game did all
 55 shots of 55** (`a friend fired 11, seen here: 11`, five times). One second after it was raised, the gun was up 3 times of
-5: each time they stood, and neither time they walked. How it looks on the screen is not told yet.
+5: each time they stood, and neither time they walked. The host
+saw the flash, and the shots "quite in sync".
 
-**Open:** whether the arm kicks with each shot, as no animation is asked for.
+**Open:** whether the arm kicks with each shot, as no animation is asked for. Why the gun is down while they begin to walk.
+A real friend, and other guns than the pistol.
 
 ## 0.12.7
 
