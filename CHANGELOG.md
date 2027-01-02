@@ -24,7 +24,9 @@ On the branch `loaded-gun`, on top of 0.12.7.
 **Tests:** all pass: 1187 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
 `number-types`.
 
-**Console:** not tried yet. The log tells what the game says: `a friend fired 11, seen here: 11`.
+**Console:** 60 seconds in a shop on firmware 14.42 with the pretend friend, without a crash or police. **The game did all
+55 shots of 55** (`a friend fired 11, seen here: 11`, five times). One second after it was raised, the gun was up 3 times of
+5: each time they stood, and neither time they walked. How it looks on the screen is not told yet.
 
 **Open:** whether the arm kicks with each shot, as no animation is asked for.
 
