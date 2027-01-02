@@ -7,6 +7,7 @@
 #include "coop/disguise.hpp"
 #include "coop/friend.hpp"
 #include "coop/garage.hpp"
+#include "coop/hunt.hpp"
 #include "coop/lead.hpp"
 #include "coop/loot.hpp"
 #include "coop/marks.hpp"
@@ -66,6 +67,7 @@ Deeds deeds;              /* of the player here */
 Person foes[mostPlayers]; /* on the streets of this console, whom those who stand for the friends cannot hurt */
 Loot loot;
 Chase chase;
+Hunt hunt; /* of the friends, on the streets of this console */
 Robbery robbery;
 Passenger passenger;
 Marks marks;
@@ -169,6 +171,7 @@ void writeOutfit(TextWriter &out) {
 
 void leaveFriends() {
     crowd.leave();
+    hunt.leave();
     shepherd.forget();
     garage.leave();
     passenger.forget();
@@ -757,6 +760,7 @@ void updateMap() {
 /* The others have those of this console. */
 void shareStreets() {
     if (!hasFollowers() || !areKnown(needs<Shepherd::needs>)) {
+        hunt.leave();
         shepherd.forget();
         return;
     }
@@ -771,6 +775,11 @@ void shareStreets() {
     shepherd.setStars(stars);
     shepherd.setRobbery(&robbery);
     shepherd.update(playersHere(), theirs);
+    if (sharesPolice && !isInCutscene() && areKnown(needs<Hunt::needs>)) {
+        hunt.update(playersHere(), stars);
+    } else {
+        hunt.leave();
+    }
 }
 
 void updateStreets() {
@@ -784,6 +793,7 @@ void updateStreets() {
         crowd.release();
         shareStreets();
     } else {
+        hunt.leave();
         shepherd.forget();
         if (hasStreetsOfHost && areKnown(needs<Crowd::needs>)) {
             updateRoom();
@@ -847,6 +857,7 @@ void update() {
         updateMap();
     } else {
         crowd.leave();
+        hunt.leave();
         shepherd.forget();
         garage.leave();
         passenger.forget();
@@ -1012,6 +1023,7 @@ const Feature onlineFeature = {
             shielded = {};
             shieldedAt = 0;
             crowd.forget();
+            hunt.forget();
             shepherd.forget();
             garage.forget();
             deeds.forget();

@@ -43,6 +43,7 @@ int8_t seatOf(const Person &person) {
 
 void Shepherd::forget() {
     for (Shared &shared : shared_) {
+        callBack(shared);
         shared = {};
     }
     for (Person &each : players_) {
@@ -59,6 +60,8 @@ void Shepherd::forget() {
     untilPart_ = 0.0F;
     crimes_ = 0;
     told_ = 0;
+    toldPolice_ = 0;
+    untilPolice_ = 0.0F;
     setStars({});
     part_ = {};
 }
@@ -141,6 +144,7 @@ void Shepherd::choose(EntityKind kind, List<Shared> places, List<Candidate> best
             shared.isWanted = shared.isWanted || (object != 0 && each.object == object);
         }
         if (!shared.isWanted) {
+            callBack(shared);
             shared = {};
         }
     }
@@ -207,6 +211,11 @@ void Shepherd::examine(Shared &shared) {
             nearest = person.distanceTo(players_[i]);
         }
     }
+    /* They can fight several at once. */
+    if (shared.target < mostPlayers && players_[shared.target] &&
+        menu::natives::pedInCombat.call<bool>(person, players_[shared.target])) {
+        shared.opponent = shared.target;
+    }
     constexpr float stands = 1.0F; /* metres per second: whoever runs away does not cower */
     const bool isThreatened = robbery_ && robbery_->isThreatened(person) && shared.opponent == PeerState::nobody &&
                               person.velocity().length() < stands;
@@ -219,34 +228,129 @@ void Shepherd::setStars(List<const int32_t> stars) {
     }
 }
 
-/* Each of the police goes after the nearest one who is wanted. */
-void Shepherd::chase(Shared &shared, const Person &person) {
-    constexpr float reach = 60.0F;         /* metres */
-    constexpr float nearer = 5.0F;         /* metres that a guest has to be nearer than the player here */
-    constexpr uint32_t untilNext = 5 * 60; /* frames */
-    if (shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext) {
-        return;
+static bool isOfPolice(const Person &person) {
+    return menu::natives::pedGroup.isKnown() && groupOf(person) == PersonGroup::Police;
+}
+
+/* Those who are about as near share the police: each goes after whoever has the fewest of them. */
+uint8_t Shepherd::targetOf(const Shared &shared, const Person &person) const {
+    constexpr float reach = 60.0F;  /* metres */
+    constexpr float beside = 15.0F; /* metres that somebody may be further away than the nearest one */
+    if (!isOfPolice(person) || !person.isAlive() || person.vehicle()) {
+        return PeerState::nobody;
     }
-    if (!menu::natives::pedGroup.isKnown() || groupOf(person) != PersonGroup::Police || !person.isAlive() ||
-        person.vehicle()) {
-        return;
-    }
-    const int32_t own = ownPlayer();
-    const Player player = Player::current();
-    float nearest = player.wantedLevel() > 0 ? person.distanceTo(player) - nearer : reach;
-    nearest = nearest < reach ? nearest : reach;
-    Person guest;
+    float distances[mostPlayers];
+    int32_t others[mostPlayers] = {}; /* of the police who go after each */
+    float nearest = reach;
     for (int32_t i = 0; i < mostPlayers; i++) {
-        if (i != own && stars_[i] > 0 && players_[i] && players_[i].isAlive() &&
-            person.distanceTo(players_[i]) < nearest) {
-            nearest = person.distanceTo(players_[i]);
-            guest = players_[i];
+        const int32_t stars = i == ownPlayer() ? Player::current().wantedLevel() : stars_[i];
+        const bool isWanted = stars > 0 && players_[i] && players_[i].isAlive();
+        distances[i] = isWanted ? person.distanceTo(players_[i]) : notWanted;
+        nearest = distances[i] < nearest ? distances[i] : nearest;
+    }
+    for (const Shared &each : shared_) {
+        if (&each != &shared && each.look.id != 0 && each.target < mostPlayers) {
+            others[each.target]++;
         }
     }
-    if (guest && !menu::natives::pedInCombat.call<bool>(person, guest)) {
-        shared.chasesAt = frameNumber();
-        person.attack(guest);
+    const auto canBe = [&](int32_t i) { return distances[i] < reach && distances[i] <= nearest + beside; };
+    uint8_t best = PeerState::nobody;
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        const bool isBetter = best == PeerState::nobody || others[i] < others[best] ||
+                              (others[i] == others[best] && distances[i] < distances[best]);
+        if (canBe(i) && isBetter) {
+            best = static_cast<uint8_t>(i);
+        }
     }
+    /* They only change their mind when it evens things out. */
+    const bool stays = shared.target < mostPlayers && canBe(shared.target) && others[shared.target] <= others[best];
+    return stays ? shared.target : best;
+}
+
+/* They mind everything again, and the game decides what they do. */
+void Shepherd::callBack(Shared &shared) {
+    if (!shared.isSent) {
+        return;
+    }
+    shared.isSent = false;
+    if (shared.entity) {
+        const Person person(shared.entity.handle());
+        menu::natives::pedIgnoreEvents.call(person, false);
+        person.stop();
+    }
+}
+
+/* The game does not know that a guest lost their stars. The police would fight them for ever, and more of them would
+ * come to help. Those whom a guest gave a reason go on. */
+void Shepherd::leaveInnocent(const Shared &shared, const Person &person) const {
+    if (shared.upsetAt != 0 || !person.isAlive() || person.vehicle() || !isOfPolice(person)) {
+        return;
+    }
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        if (i != ownPlayer() && players_[i] && stars_[i] <= 0 &&
+            menu::natives::pedInCombat.call<bool>(person, players_[i])) {
+            person.stop();
+            return;
+        }
+    }
+}
+
+/* How well the police obey cannot be seen in any other way. */
+void Shepherd::tellPolice() {
+    constexpr float each = 5.0F; /* seconds */
+    untilPolice_ -= frameSeconds();
+    if (untilPolice_ > 0.0F) {
+        return;
+    }
+    untilPolice_ = each;
+    int32_t sent = 0;
+    int32_t obey = 0;
+    int32_t here = 0;
+    for (const Shared &shared : shared_) {
+        if (!shared.isSent || !shared.entity || shared.target >= mostPlayers || !players_[shared.target]) {
+            continue;
+        }
+        const Person person(shared.entity.handle());
+        sent++;
+        obey += menu::natives::pedInCombat.call<bool>(person, players_[shared.target]) ? 1 : 0;
+        here += menu::natives::pedInCombat.call<bool>(person, Player::current()) ? 1 : 0;
+    }
+    const int32_t all = (sent * most * most) + (obey * most) + here;
+    if (all != toldPolice_) {
+        char line[96];
+        log(TextWriter(line)
+                .append("[street] police sent after guests ", sent, ", fight them ", obey, ", fight the player here ",
+                        here)
+                .text());
+        toldPolice_ = all;
+    }
+}
+
+/* The game itself has them go after the player here, and sends them back there whenever they notice them. So those who
+ * go after a guest mind nothing else meanwhile. */
+void Shepherd::chase(Shared &shared, const Person &person) {
+    constexpr uint32_t untilNext = 5 * 60; /* frames */
+    const uint8_t before = shared.target;
+    shared.target = targetOf(shared, person);
+    if (shared.target == PeerState::nobody || shared.target == ownPlayer()) {
+        callBack(shared);
+        leaveInnocent(shared, person);
+        return;
+    }
+    const bool isTooSoon = shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext;
+    const Person &guest = players_[shared.target];
+    const bool isHere = menu::natives::pedInCombat.call<bool>(person, Player::current());
+    const bool obeys = shared.isSent && !isHere && menu::natives::pedInCombat.call<bool>(person, guest);
+    if (shared.target == before && (isTooSoon || obeys)) {
+        return;
+    }
+    shared.chasesAt = frameNumber();
+    shared.isSent = true;
+    menu::natives::pedIgnoreEvents.call(person, true);
+    if (isHere) {
+        person.stop(); /* or they would go on with the player here */
+    }
+    person.attack(guest);
 }
 
 /* One in each frame, as it takes a while. Until then the others do not hear of it, or theirs would look like any. */
@@ -309,6 +413,7 @@ void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
         examined_ = (examined_ + 1) % most;
         examine(shared_[examined_]);
     }
+    tellPolice();
     untilPart_ -= frameSeconds();
 }
 

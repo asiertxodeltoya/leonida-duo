@@ -51,20 +51,22 @@ class Shepherd {
 
     static constexpr auto needs =
         ol::listOf<ol::nearbyNeeds, menu::natives::pedInCombat, menu::natives::pedSeat, menu::natives::pedDamage,
-                   taskNeeds, menu::natives::pedFlee, ol::natives::pedAttack,
-                   ol::Entity::removeNeeds, ol::natives::entityMove,
-                   ol::natives::entityHealth, ol::natives::pedMaxHealth, ol::natives::pedVehicle,
-                   ol::natives::entityVelocity, ol::Vehicle::seatNeeds>;
+                   taskNeeds, menu::natives::pedFlee, ol::natives::pedAttack, ol::Entity::removeNeeds,
+                   ol::natives::entityMove, ol::natives::entityHealth, ol::natives::pedMaxHealth,
+                   ol::natives::pedVehicle, ol::natives::entityVelocity, ol::Vehicle::seatNeeds,
+                   menu::natives::pedIgnoreEvents, ol::natives::pedStopTasks>;
 
   private:
     struct Shared {
         ol::Entity entity;
         StreetLook look = {};
         uint8_t opponent = PeerState::nobody;
+        uint8_t target = PeerState::nobody; /* whom one of the police should go after */
         int8_t seat = 0;
         uint16_t vehicle = 0;
         bool isCowering = false;
         bool isLooked = false;  /* the look of a vehicle was read */
+        bool isSent = false;    /* one of the police who only minds a guest now */
         uint32_t chasesAt = 0;  /* the frame in which the police were told to go after a guest, or 0 */
         bool isLeftOut = false; /* in a vehicle that the others do not have */
         bool isWanted = false; /* in the last count */
@@ -83,7 +85,12 @@ class Shepherd {
     void takeNextId();
     void take(uintptr_t object, ol::EntityKind kind, ol::List<Shared> places);
     void examine(Shared &shared);
+    /* Which of those with stars the police go after: a player, or nobody. */
+    [[nodiscard]] uint8_t targetOf(const Shared &shared, const ol::Person &person) const;
     void chase(Shared &shared, const ol::Person &person);
+    static void callBack(Shared &shared);
+    void leaveInnocent(const Shared &shared, const ol::Person &person) const;
+    void tellPolice();
     void lookAtVehicle();
     void upset(const Shared &victim, const ol::Person &guest);
     [[nodiscard]] bool isSeen(const Shared &victim) const;
@@ -110,5 +117,7 @@ class Shepherd {
     float untilPart_ = 0.0F;
     int32_t crimes_ = 0;
     int32_t told_ = 0; /* how many the log said last */
+    int32_t toldPolice_ = 0;   /* the same for the police who go after guests */
+    float untilPolice_ = 0.0F; /* seconds */
     Street part_ = {};
 };

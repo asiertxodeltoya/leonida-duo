@@ -4,6 +4,65 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.14.1
+
+On the branch `police-shares`, on top of 0.14.0.
+
+**What:** when several friends are wanted, the police are split between them.
+
+**Why:** since 0.12.9 one of the police only went after a guest who was 5 metres nearer than the host. Friends mostly stand
+beside each other, so nearly all of the police went after the host: up to 8, and at most 2 after the guest.
+
+**How:**
+
+- `Shepherd::targetOf` picks for each of them whoever has the fewest of the police so far, among those with stars who are
+  within 15 metres of the nearest one. So friends who are apart each have those who are near them. One of the police only
+  changes their mind when that evens things out.
+- Those who are sent after a guest mind nothing else meanwhile (`pedIgnoreEvents`). Before that, they went back to the
+  player here at once: on a console 8 or 9 went after the host and at most 1 after the guest. They mind everything again
+  when they are not sent after a guest any more, or when the streets are somebody else's.
+- `Hunt` has the game itself take whoever stands for a guest for wanted, with the stars of that guest. It works like "Call
+  the police on them", and not during a mission. Orders alone did not last: on a console at most 2 of 3 obeyed, and only
+  for some seconds.
+- The game may go on to want a guest after it was told to forget them. It is told again until it does, for up to a minute.
+- The police leave a guest alone who has no stars any more. On a console one of them went on, and five others came to help.
+- The log tells how many were sent, and whom they fight: `[street] police sent after guests`.
+- The game lets somebody fight several at once. The others are now told of the one they were sent after.
+- The messages are the same as in 0.14.0. The console that makes the streets decides, but all should have the same version.
+
+**Tests:** all pass: 1211 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`. The new ones fail without the change.
+
+**Console:** tried on firmware 14.42 with a pretend friend, three times, for 50 seconds to 2 minutes with 2 stars and
+40 seconds with 4:
+
+| | |
+|---|---|
+| The police and a guest | they come for the host, and after about 10 seconds are split: 47 of 100 went after the guest, and 9 and 9 of them with 4 stars |
+| Whoever stands for the guest | stays on their feet and shows the shots that hit them |
+| A mission that begins | the guest was not wanted any more, and the game went on |
+| Without stars, before the last change | once nobody went on, and once 1 to 4 came back to the guest for a minute |
+| Without stars, with it | the game forgot the guest within half a second, twice. Once 1 or 2 fought the guest and the host alike some seconds later, and the stars came back for a second; why is not known. After that nobody did for 28 seconds |
+| Not known yet | whether they ever arrest the guest, and a real friend |
+
+0.14.0 was tried in the same way:
+
+| As a guest | |
+|---|---|
+| People and cars of the host | all there, and people walk smoothly |
+| A police car | its two officers sit in it |
+| One of the police who shoots | aims and fires; whether it hurts is not known, as the player could not be hurt |
+| Stars of the host | the guest had them too, and lost them with the host |
+
+| As the host | |
+|---|---|
+| A friend who reloads | 8 of 9 were seen, and no crash |
+| A friend beside the player in a vehicle | stayed in it for two rides of about 2 minutes |
+| A shop | nobody was there twice; what a guest sees there is not known |
+| The police and a guest | nearly all went after the host, which is what this version is for |
+
+**Open:** a real friend, the clerk as a guest sees them, and being thrown out of vehicles as a guest.
+
 ## 0.14.0
 
 On the branch `reload`: 0.13.2 and 0.12.9, which is pull request 14 of jorcer05, together.
