@@ -166,6 +166,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
   it while a friend drives. Look for such buttons of the game before you blame the mod.
 - While the game adds money, the sum can be too high for some frames. `loot` waits until it is at rest.
 - `pedDamage` hurts somebody, but they do not notice who did it. They have to be told to run or to fight.
+- The arguments in vi-natives can be wrong. Follow each one in the code of the game until it is used, also through a call:
+  a hash where it wants a pointer closed the game in 0.13.0.
 - To have somebody fire, use `ped_pull_trigger`. The order to shoot while aiming (`0xf3b516b4becdc0b1`) did 1 shot of 18 on
   a console, and a gun that the mod gives has 0 rounds: see `loadGun`.
 - People who stand for a friend must ignore events, or they run away from a shot by themselves.

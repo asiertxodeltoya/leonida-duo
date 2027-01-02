@@ -3,7 +3,6 @@
 #include "game.hpp"
 #include "recorded.hpp"
 
-#include "weapon/ammo_abi.hpp"
 #include "coop/companion.hpp"
 #include "coop/coop.hpp"
 #include "coop/disguise.hpp"
@@ -18,11 +17,12 @@
 #include "core/spawn_abi.hpp"
 #include "ol/ol.hpp"
 #include "self/self.hpp"
+#include "weapon/ammo_abi.hpp"
 #include "weapon/weapon.hpp"
 
-#include <utility>
 #include <cstring>
 #include <string>
+#include <utility>
 
 using namespace ol;
 

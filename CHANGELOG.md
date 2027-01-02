@@ -4,6 +4,24 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.13.1
+
+On the branch `reload`, on top of 0.13.0.
+
+**What:** the game should no longer crash when a friend reloads.
+
+**Why:** 0.13.0 emptied the magazine with `0x29a34b68232d56cb`, which vi-natives lists as `SET_AMMO_IN_CLIP` with the hash of
+a weapon. In 01.003.001 its second argument is a pointer to the 16 bytes of an id, so the game read from an address that is
+none. One call deeper the code shows it, and we had not looked there.
+
+**How:** `emptyGun` in `weapon/ammo.cpp` sets the rounds in the gun itself, whose layout the menu knew already. The native is
+gone from the offsets. The three others for reloading only take the person, by their code.
+
+**Tests:** all pass: 1191 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`. They could not have found the fault, as the pretend game takes any argument.
+
+**Console:** not tried yet. Which way of reloading works is not known.
+
 ## 0.13.0
 
 On the branch `reload`, on top of 0.12.8.
@@ -29,7 +47,8 @@ who walks had raised it.
 **Tests:** four new ones. All pass: 1191 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts`
 and `number-types`. Without the change, those for a friend fail.
 
-**Console:** not tried yet. Which way of reloading works is not known.
+**Console:** on firmware 14.42 with the pretend friend, **the game crashed at the first reload**, 12 seconds after they
+came. See 0.13.1. Before that, standing, the gun was up for all of 79 tenths of a second, and the game did 11 shots of 11.
 
 ## 0.12.8
 
