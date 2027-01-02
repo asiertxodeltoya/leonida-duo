@@ -4,6 +4,48 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.14.2
+
+On the branch `stay-in-seat`, on top of 0.14.1, which is pull request 15.
+
+**What:** a passenger stays in the car of a friend when the connection is gone for a moment, and gets back in after a
+crash.
+
+**Why:** two faults in the code, each shown by a test. Nobody has seen in a log that one of them is what players
+reported, as the reports have no details.
+
+- After 1.5 seconds without a word about the car of the host, or 3 seconds about that of a guest, the console of the
+  passenger gave the car up, with the passenger in it. When the friend was heard again, it made another car in the same
+  place. So there were two, one in the other, and the game pushes those apart.
+- Whoever was thrown out only got back in when the car was faster than 5 m/s in that moment. After it hit something that
+  is only on that console, such as a parked car, it stands.
+
+**How:**
+
+- `KeptRide` in `glide` remembers the car that the player is a passenger of. `Garage` and `Crowd` take that one again,
+  also after the connection was made anew. Not when the player took the wheel meanwhile, or sits in another one.
+- `passenger` looks at whether the car moved within the last 1.5 seconds. Triangle still lets them get out, and nobody is
+  put back into a car that stood before, such as by the police.
+- The log tells of both: `[cars] the player still sits in it` and `[cars] thrown out of the vehicle of a friend`.
+
+**Tests:** all pass: 1216 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`. The five new ones fail without the change. `aPassengerWhoIsThrownOutGetsBackIn` let the car stop in the
+same frame in which the player was out, which is a crash now. There it stands for 2 seconds first.
+
+**Console:** tried on one with firmware 14.42, with a pretend friend at the wheel. The connection was cut for 4 seconds
+again and again, at 32 to 65 km/h, and the passenger still sat in the same car after each cut:
+
+- 16 of 16 with the passenger as the host, in the car of a guest.
+- 15 of 15 with the passenger as a guest, in the car of the host.
+
+Once on each way they were thrown out without a cut, and were back in at once. The log does not tell why.
+
+**Open:**
+
+- While the connection is gone the car rolls on without the friend. Then it jumps to where they are, 52 to 73 metres on
+  the first of these ways.
+- Not tried: a real friend, a cut so long that the friend has to join again, and a crash that was made on purpose.
+
 ## 0.14.1
 
 On the branch `police-shares`, on top of 0.14.0.

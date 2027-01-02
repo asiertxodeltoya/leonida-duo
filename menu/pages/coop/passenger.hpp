@@ -33,6 +33,7 @@ class Passenger {
     int32_t riddenSeat_ = 0;
     float sinceButton_ = 1000.0F; /* seconds since they wanted to get out */
     float sinceOut_ = 0.0F;       /* seconds that they are out of it */
+    float sinceMoving_ = 1000.0F; /* seconds since it was last faster than walking */
     bool wasInside_ = false;
     float untilSeat_ = 0.0F; /* seconds until their seat is looked at again */
 };

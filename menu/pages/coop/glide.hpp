@@ -29,6 +29,22 @@ void clearSpotOf(const ol::Vehicle &vehicle);
 /* Takes one out of the world. When the player is in it, it stays, and is theirs. */
 void removeOrLeave(const ol::Vehicle &vehicle);
 
+/* A vehicle of somebody else that the player sits in, while nobody tells about it. Once somebody does again, it has to
+ * be the same one. Another one in its place would push this one away, and throw the player out. */
+struct KeptRide {
+    ol::Vehicle vehicle;
+    uint16_t number = 0; /* by which the others know it */
+
+    /* Call it before the vehicle is given up. Does nothing for one that the player is not a passenger of. */
+    void keep(const ol::Vehicle &given, uint16_t itsNumber);
+
+    /* Whether the player is still a passenger of it. */
+    [[nodiscard]] bool isRidden() const;
+
+    /* It follows the one on the other console again. */
+    ol::Vehicle take();
+};
+
 inline constexpr auto glideNeeds = ol::listOf<ol::natives::entityMove, ol::Entity::velocityNeeds,
                                               ol::Entity::spinNeeds, ol::Entity::turnNeeds, ol::nearbyNeeds,
                                               ol::Entity::removeNeeds, ol::Vehicle::seatNeeds>;

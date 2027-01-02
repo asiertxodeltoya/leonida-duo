@@ -107,6 +107,26 @@ void Crowd::takeOffered() {
     log("[street] the host drives it now");
 }
 
+/* After the connection was made anew it has another id, but the same driver. */
+void Crowd::takeKept() {
+    constexpr float near = 30.0F; /* metres */
+    if (!kept_.vehicle || !kept_.isRidden()) {
+        return;
+    }
+    for (Extra &extra : extras_) {
+        const bool isDriven = ride_.vehicle == extra.move.id && ride_.seat == seats::driver &&
+                              kept_.vehicle.distanceTo(extra.place) < near;
+        if (extra.move.id == 0 || extra.look.kind != StreetLook::Vehicle || extra.entity || extra.isTaken ||
+            extra.look.model != kept_.vehicle.model() || (extra.move.id != kept_.number && !isDriven)) {
+            continue;
+        }
+        extra.entity = kept_.take();
+        extra.track = {};
+        extra.isNews = true;
+        return;
+    }
+}
+
 /* --- The streets of this console --------------------------------------------------------------- */
 
 void Crowd::clearStreet(EntityKind kind) {
@@ -580,6 +600,7 @@ void Crowd::remove(Extra &extra) {
     }
     if (extra.entity && !extra.isTaken) {
         if (extra.look.kind == StreetLook::Vehicle) {
+            kept_.keep(Vehicle(extra.entity.handle()), extra.move.id);
             removeOrLeave(Vehicle(extra.entity.handle()));
         } else {
             extra.entity.remove();
@@ -849,6 +870,7 @@ void Crowd::update(const Street *news, List<const Person> players) {
     empty();
     takeOffered();
     offered_ = {};
+    takeKept();
     for (Extra &extra : extras_) {
         if (extra.move.id == 0) {
             continue;
@@ -977,7 +999,9 @@ void Crowd::leave() {
     menu::natives::peopleFill.call();
     menu::natives::trafficFill.call();
     log("[street] the streets are the own ones again");
+    const KeptRide kept = kept_;
     forget();
+    kept_ = kept;
 }
 
 void Crowd::forget() {
@@ -995,6 +1019,7 @@ void Crowd::forget() {
     }
     taken_ = 0;
     offered_ = {};
+    kept_ = {};
     told_ = 0;
     shareRooms(Rooms::Own);
     for (Refused &each : refused_) {
