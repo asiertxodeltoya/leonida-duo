@@ -13,8 +13,8 @@ struct StreetLook {
     uint16_t id; /* see idsOfEach */
     uint8_t kind;
     uint8_t unused1;
-    uint32_t variant; /* of the outfit */
-    uint32_t weapon;  /* in the hands, or 0 */
+    uint32_t variant; /* of the outfit, or the ready-made look of a vehicle, or 0 */
+    uint32_t weapon;  /* in the hands, or the part that is the paint of a vehicle, or 0 */
     uint32_t unused2;
     uint64_t model;
 };

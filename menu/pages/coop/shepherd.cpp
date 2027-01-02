@@ -1,5 +1,6 @@
 #include "coop/shepherd.hpp"
 
+#include "common/fight.hpp"
 #include "coop/arms.hpp"
 #include "coop/glide.hpp"
 #include "coop/robbery.hpp"
@@ -58,6 +59,7 @@ void Shepherd::forget() {
     untilPart_ = 0.0F;
     crimes_ = 0;
     told_ = 0;
+    setStars({});
     part_ = {};
 }
 
@@ -195,17 +197,74 @@ void Shepherd::examine(Shared &shared) {
         shared.isVictim = false;
         crimes_ += isSeen(shared) ? 1 : 0;
     }
+    chase(shared, person);
     shared.opponent = PeerState::nobody;
+    float nearest = farthest;
     for (int32_t i = 0; i < mostPlayers; i++) {
-        if (players_[i] && menu::natives::pedInCombat.call<bool>(person, players_[i])) {
+        if (players_[i] && person.distanceTo(players_[i]) < nearest &&
+            menu::natives::pedInCombat.call<bool>(person, players_[i])) {
             shared.opponent = static_cast<uint8_t>(i);
-            break;
+            nearest = person.distanceTo(players_[i]);
         }
     }
     constexpr float stands = 1.0F; /* metres per second: whoever runs away does not cower */
     const bool isThreatened = robbery_ && robbery_->isThreatened(person) && shared.opponent == PeerState::nobody &&
                               person.velocity().length() < stands;
     shared.isCowering = isThreatened || isDoing(person, TaskKind::Cower);
+}
+
+void Shepherd::setStars(List<const int32_t> stars) {
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        stars_[i] = i < stars.size() ? stars[i] : 0;
+    }
+}
+
+/* Each of the police goes after the nearest one who is wanted. */
+void Shepherd::chase(Shared &shared, const Person &person) {
+    constexpr float reach = 60.0F;         /* metres */
+    constexpr float nearer = 5.0F;         /* metres that a guest has to be nearer than the player here */
+    constexpr uint32_t untilNext = 5 * 60; /* frames */
+    if (shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext) {
+        return;
+    }
+    if (!menu::natives::pedGroup.isKnown() || groupOf(person) != PersonGroup::Police || !person.isAlive() ||
+        person.vehicle()) {
+        return;
+    }
+    const int32_t own = ownPlayer();
+    const Player player = Player::current();
+    float nearest = player.wantedLevel() > 0 ? person.distanceTo(player) - nearer : reach;
+    nearest = nearest < reach ? nearest : reach;
+    Person guest;
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        if (i != own && stars_[i] > 0 && players_[i] && players_[i].isAlive() &&
+            person.distanceTo(players_[i]) < nearest) {
+            nearest = person.distanceTo(players_[i]);
+            guest = players_[i];
+        }
+    }
+    if (guest && !menu::natives::pedInCombat.call<bool>(person, guest)) {
+        shared.chasesAt = frameNumber();
+        person.attack(guest);
+    }
+}
+
+/* One in each frame, as it takes a while. Until then the others do not hear of it, or theirs would look like any. */
+void Shepherd::lookAtVehicle() {
+    const bool canLook = areKnown(::needs<Vehicle::partNeeds>);
+    for (int32_t i = 0; i < mostVehicles; i++) {
+        Shared &shared = shared_[i];
+        if (shared.look.id == 0 || shared.isLooked) {
+            continue;
+        }
+        shared.isLooked = true;
+        if (canLook) {
+            const Vehicle vehicle(shared.entity.handle());
+            shared.look.variant = vehicle.readyLook();
+            shared.look.weapon = shared.look.variant != 0 ? vehicle.partIn(PartSlot::Respray).id : 0;
+            return;
+        }
+    }
 }
 
 int32_t Shepherd::count() const {
@@ -245,6 +304,7 @@ void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
             told_ = now;
         }
     }
+    lookAtVehicle();
     for (int32_t i = 0; i < eachFrame; i++) {
         examined_ = (examined_ + 1) % most;
         examine(shared_[examined_]);
@@ -253,7 +313,8 @@ void Shepherd::update(List<const Person> players, List<const Vehicle> theirs) {
 }
 
 bool Shepherd::isTold(const Shared &shared) const {
-    return shared.look.id != 0 && !shared.isLeftOut && shared.entity;
+    return shared.look.id != 0 && !shared.isLeftOut && shared.entity &&
+           (shared.isLooked || shared.look.kind != StreetLook::Vehicle);
 }
 
 void Shepherd::writeMove(StreetMove &move, const Shared &shared, const Vec3 &origin) const {

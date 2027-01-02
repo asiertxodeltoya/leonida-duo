@@ -66,6 +66,10 @@ class Vehicle : public Entity {
     /* Makes it wear exactly these parts, such as the ones that another vehicle of this model had. */
     void wear(List<const VehiclePart> parts) const;
 
+    /* The id of the ready-made look that is the most like its own, such as that of a police car, or 0. It goes through
+     * all looks of the game, so do not do it in every frame. */
+    [[nodiscard]] uint32_t readyLook() const;
+
     static constexpr auto seatNeeds = listOf<addresses::vehicleData, addresses::vehicleRiders, addresses::entityObject>;
     static constexpr auto engineNeeds = listOf<natives::vehicleSetEngineHealth, natives::vehicleSetSmoking,
                                                natives::vehicleStartEngine, natives::vehicleKeepEngine>;

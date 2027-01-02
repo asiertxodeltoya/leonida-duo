@@ -764,6 +764,11 @@ void shareStreets() {
     for (int32_t i = 0; i < mostPlayers; i++) {
         theirs[i] = garage.vehicle(static_cast<uint16_t>(firstOwnVehicle + i));
     }
+    int32_t stars[mostPlayers] = {};
+    for (int32_t i = 0; sharesPolice && i < mostPlayers; i++) {
+        stars[i] = isBeside(i) ? friends[i].state().stars : 0;
+    }
+    shepherd.setStars(stars);
     shepherd.setRobbery(&robbery);
     shepherd.update(playersHere(), theirs);
 }
