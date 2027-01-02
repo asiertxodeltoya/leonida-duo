@@ -32,8 +32,16 @@ beside each other, so nearly all of the police went after the host: up to 8, and
 **Tests:** all pass: 1210 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
 `number-types`. The new ones fail without the change.
 
-**Console:** a first build was tried with a pretend friend, and its police went back to the host (see above). This one
-was not tried yet. 0.14.0 was, on firmware 14.42 with a pretend friend:
+**Console:** tried on firmware 14.42 with a pretend friend, for about 50 seconds with 2 stars, until a mission began:
+
+| | |
+|---|---|
+| The police and a guest | 1 to 5 went after the guest and up to 8 after the host, about 4 of 10 over the whole time |
+| A mission that begins | the guest was not wanted any more, and the game went on |
+| Afterwards | nobody went on fighting the guest, also when the stars went away without a mission (an earlier build) |
+| Not known yet | whether they try to arrest the guest and how that looks, more than a minute, and a real friend |
+
+0.14.0 was tried in the same way:
 
 | As a guest | |
 |---|---|
