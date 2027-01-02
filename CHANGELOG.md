@@ -21,12 +21,15 @@ beside each other, so nearly all of the police went after the host: up to 8, and
 - Those who are sent after a guest mind nothing else meanwhile (`pedIgnoreEvents`). Before that, they went back to the
   player here at once: on a console 8 or 9 went after the host and at most 1 after the guest. They mind everything again
   when they are not sent after a guest any more, or when the streets are somebody else's.
+- `Hunt` has the game itself take whoever stands for a guest for wanted, with the stars of that guest. It works like "Call
+  the police on them", and not during a mission. Orders alone did not last: on a console at most 2 of 3 obeyed, and only
+  for some seconds.
 - The police leave a guest alone who has no stars any more. On a console one of them went on, and five others came to help.
 - The log tells how many were sent, and whom they fight: `[street] police sent after guests`.
 - The game lets somebody fight several at once. The others are now told of the one they were sent after.
 - The messages are the same as in 0.14.0. The console that makes the streets decides, but all should have the same version.
 
-**Tests:** all pass: 1206 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+**Tests:** all pass: 1210 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
 `number-types`. The new ones fail without the change.
 
 **Console:** a first build was tried with a pretend friend, and its police went back to the host (see above). This one
