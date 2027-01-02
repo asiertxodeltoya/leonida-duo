@@ -1063,6 +1063,10 @@ using GunIsUp = test::Recorded<menu::natives::pedAiming>;
 using HarmToPlayer = test::Recorded<menu::natives::pedHarmToPlayer>;
 using HarmGiven = test::Recorded<menu::natives::pedHarmGiven>;
 using SetAmmo = test::Recorded<menu::natives::pedSetAmmo>;
+using Reloads = test::Recorded<menu::natives::pedReloading>;
+using MakeReload = test::Recorded<menu::natives::pedMakeReload>;
+using OrderReload = test::Recorded<menu::natives::pedReload>;
+using SetClip = test::Recorded<menu::natives::pedSetClip>;
 using FillClip = test::Recorded<menu::natives::pedRefillClip>;
 using EndlessAmmo = test::Recorded<menu::natives::pedInfiniteAmmo>;
 using EndlessClip = test::Recorded<menu::natives::pedInfiniteClip>;
@@ -1080,6 +1084,10 @@ void useGunOfFriend() {
     FillClip::use();
     EndlessAmmo::use();
     EndlessClip::use();
+    Reloads::use();
+    MakeReload::use();
+    OrderReload::use();
+    SetClip::use();
     test::put(menu::natives::pedAmmoType, +[](NativeContext *context) { context->result[0].u = 77; });
     test::put(
         menu::natives::pedMaxAmmo, +[](NativeContext *context) {
@@ -1147,6 +1155,60 @@ TEST(aFriendGetsRoundsBeforeTheyFire) {
     framesOf(state, 60);
     CHECK_EQUAL(SetAmmo::count, 1);
     CHECK_EQUAL(FillClip::count, 1);
+}
+
+TEST(aFriendReloads) {
+    PeerState state = startAiming();
+    const int32_t orders = WalkAiming::count;
+    state.flags |= PeerState::Reloading;
+    framesOf(state, 3);
+    CHECK_EQUAL(SetClip::count, 1); /* or the game sees no reason to */
+    CHECK_EQUAL(SetClip::args[2].u, pistol);
+    CHECK_EQUAL(SetClip::args[3].i, 0);
+    CHECK_EQUAL(MakeReload::count, 1);
+    CHECK_EQUAL(EndlessClip::args[2].u, 0U);
+    Reloads::result = 1;
+    framesOf(state, 60);
+    CHECK_EQUAL(MakeReload::count, 1);
+    CHECK_EQUAL(OrderReload::count, 0);
+    CHECK_EQUAL(WalkAiming::count, orders); /* which would end it */
+
+    Reloads::result = 0;
+    state.flags &= ~PeerState::Reloading;
+    framesOf(state, 3);
+    CHECK_EQUAL(EndlessClip::args[2].u, 1U);
+    CHECK_EQUAL(FillClip::count, 2);
+    CHECK_EQUAL(WalkAiming::count, orders + 1);
+}
+
+TEST(aFriendWhoDoesNotReloadIsOrderedTo) {
+    PeerState state = startAiming();
+    state.flags |= PeerState::Reloading;
+    framesOf(state, 30);
+    CHECK_EQUAL(OrderReload::count, 1);
+    state.flags &= ~PeerState::Reloading;
+    framesOf(state, 3);
+    state.flags |= PeerState::Reloading;
+    state.velocity[1] = 1.5F; /* it would stop them */
+    framesOf(state, 30);
+    CHECK_EQUAL(MakeReload::count, 2);
+    CHECK_EQUAL(OrderReload::count, 1);
+}
+
+/* Each order begins anew, so too many of them keep the gun down. */
+TEST(aFriendWhoWalksGetsTimeToRaiseTheirGun) {
+    startArmed(pistol);
+    useGunOfFriend();
+    PeerState state = friendAt(place);
+    state.weapon = pistol;
+    framesOf(state, 40);
+    state = aimingAt(place);
+    state.velocity[1] = 1.0F;
+    for (int32_t i = 0; i < 24; i++) {
+        state.aim[0] = static_cast<int16_t>(state.aim[0] + 200); /* they turn all the time */
+        framesOf(state, 1);
+    }
+    CHECK_EQUAL(WalkAiming::count, 1);
 }
 
 /* Such as while they run. The shot is seen all the same. */
@@ -1220,6 +1282,19 @@ TEST(tellsTheShotsOfThePlayer) {
     framesOf(friendAt(place), 60);
     CHECK(!ownMessage().is(PeerState::Aiming));
     CHECK_EQUAL(ownMessage().shots, 1);
+}
+
+TEST(theOthersHearThatThePlayerReloads) {
+    startArmed(pistol);
+    useGunOfFriend();
+    framesOf(friendAt(place), 10);
+    CHECK(!ownMessage().is(PeerState::Reloading));
+    Reloads::result = 1;
+    framesOf(friendAt(place), 10);
+    CHECK(ownMessage().is(PeerState::Reloading));
+    Reloads::result = 0;
+    framesOf(friendAt(place), 10);
+    CHECK(!ownMessage().is(PeerState::Reloading));
 }
 
 TEST(aFriendFishes) {

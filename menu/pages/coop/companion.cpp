@@ -303,13 +303,21 @@ void Companion::measureHarm() {
 
 /* Once for each time, as only the console shows whether the game does it. */
 void Companion::tellAim(bool aims) {
-    constexpr float takes = 1.0F; /* seconds to raise it */
-    const float before = aimsFor_;
-    aimsFor_ = aims ? aimsFor_ + frameSeconds() : 0.0F;
-    if (before < takes && aimsFor_ >= takes && menu::natives::pedAiming.isKnown()) {
-        log(menu::natives::pedAiming.call<bool>(person_) ? "[coop] a friend aims, and their gun is up here"
-                                                         : "[coop] a friend aims, but their gun is down here");
+    if (aims) {
+        aimsFor_ += frameSeconds();
+        const bool isUp = menu::natives::pedAiming.isKnown() && menu::natives::pedAiming.call<bool>(person_);
+        gunUpFor_ += isUp ? frameSeconds() : 0.0F;
+        return;
     }
+    if (aimsFor_ > 0.0F) {
+        constexpr float tenths = 10.0F;
+        char line[96];
+        log(TextWriter(line).append("[coop] a friend aimed for ", static_cast<int32_t>(aimsFor_ * tenths),
+                                    " tenths of a second, and their gun was up here for ",
+                                    static_cast<int32_t>(gunUpFor_ * tenths)).text());
+    }
+    aimsFor_ = 0.0F;
+    gunUpFor_ = 0.0F;
 }
 
 void Companion::sit(const Company &company) {
@@ -396,7 +404,12 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
     const bool aims = state.is(PeerState::Aiming) && isGun(state.weapon) && arms_.has(state.weapon);
     const Vec3 aimed = state.place() + unpackVector(state.aim);
     tellAim(aims);
+    const bool reloads = replay_.reload(person_, state);
     replay_.shoot(person_, state, aims);
+    if (reloads) {
+        mirror_.forget();
+        return;
+    }
     mirror_.follow(person_, state, age, company.opponent, aims ? &aimed : nullptr);
 }
 

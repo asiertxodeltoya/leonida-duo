@@ -4,6 +4,33 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.13.0
+
+On the branch `reload`, on top of 0.12.8.
+
+**What:** friends are seen reloading, and get their gun up while they walk.
+
+**Why:** they never reloaded here, as their magazine has no end. And in 0.12.8 the gun was still down a second after a friend
+who walks had raised it.
+
+**How:**
+
+- `PeerState::Reloading` is a new flag, so **all consoles need this version**. Each console sets it while the game says that
+  its player reloads. The size of the messages is the same.
+- `Replay::reload` empties the magazine, as the game refuses to reload a full one, and calls `ped_make_reload`. When nothing
+  comes of it in 0.3 seconds and they stand, they get the order `ped_reload`. It would stop somebody who walks.
+- Nothing else is told to them while they stand and reload. After it the magazine has no end again.
+- Each order to aim starts the aiming anew, and somebody who walks got up to seven in a second. Now they have a second to get
+  the gun up, and then get one every half second at most.
+- The log has more: `a friend aimed for 85 tenths of a second, and their gun was up here for 70`, and whether they reloaded
+  here, and by which way.
+- `tools/coop_friend.py --reloads` reloads for 2 of every 12 seconds.
+
+**Tests:** four new ones. All pass: 1191 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts`
+and `number-types`. Without the change, those for a friend fail.
+
+**Console:** not tried yet. Which way of reloading works is not known.
+
 ## 0.12.8
 
 On the branch `loaded-gun`, on top of 0.12.7.

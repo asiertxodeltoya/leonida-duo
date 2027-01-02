@@ -55,6 +55,9 @@ class Replay {
      * hands. Somebody who was told to raise it gets a moment for that. */
     void shoot(const ol::Person &person, const PeerState &state, bool raisesGun);
 
+    /* Call it before `shoot`. Returns whether they are busy with it in one place, and should be left alone. */
+    bool reload(const ol::Person &person, const PeerState &state);
+
     void crouch(const ol::Person &person, bool on);
 
     /* Somebody new stands for them. The shots that they had fired by then are over. */
@@ -64,6 +67,8 @@ class Replay {
     void count(const PeerState &state);
     void watchShots(const ol::Person &person, bool raisesGun);
     void prepare(const ol::Person &person, uint32_t weapon);
+    void beginReload(const ol::Person &person, uint32_t weapon);
+    void endReload(const ol::Person &person);
     void begin(const ol::Person &person);
 
     uint32_t file_ = 0;
@@ -78,6 +83,10 @@ class Replay {
     float raising_ = 0.0F;     /* seconds since they were told to raise it */
     ol::Person harmless_;      /* whose shots hurt nobody here */
     uint32_t loaded_ = 0;      /* the weapon that was made ready to fire */
+    bool isReloading_ = false; /* the friend does */
+    bool hasReloaded_ = false; /* and so did they here */
+    bool wasOrdered_ = false;  /* by an order of its own */
+    float reloadsFor_ = 0.0F;  /* seconds */
     bool isFull_ = false;      /* its magazine, too */
     int32_t fired_ = 0;        /* shots of their gun since they raised it */
     int32_t seen_ = 0;         /* those that the game says they fired */

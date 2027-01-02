@@ -35,6 +35,9 @@ constexpr auto ownGunNeeds = listOf<menu::natives::pedPullTrigger, menu::natives
                                     menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven, menu::natives::pedInfiniteAmmo,
                                     menu::natives::pedInfiniteClip, ammoNeeds>;
 
+constexpr auto reloadNeeds = listOf<menu::natives::pedReloading, menu::natives::pedMakeReload, menu::natives::pedReload,
+                                    menu::natives::pedSetClip, Inventory::weaponNeeds>;
+
 int32_t itemCount() {
     return foodItems.size() + drinkItems.size() + count(smokes);
 }
@@ -128,8 +131,12 @@ void Deeds::aim(PeerState &state) {
     if (!isGun(state.weapon) || !areKnown(needs<shotNeeds>)) {
         return;
     }
+    const bool rides = state.is(PeerState::Riding);
+    if (!rides && menu::natives::pedReloading.isKnown() && menu::natives::pedReloading.call<bool>(Player::current())) {
+        state.flags |= PeerState::Reloading;
+    }
     const bool shoots = isPlayerShooting();
-    const bool raises = padInput().isHeld(buttons::l2) && !isMenuOpen() && !state.is(PeerState::Riding);
+    const bool raises = padInput().isHeld(buttons::l2) && !isMenuOpen() && !rides;
     if (shoots && sinceShot_ >= betweenShots) {
         shots_++;
         sinceShot_ = 0.0F;
@@ -393,6 +400,59 @@ void Replay::shoot(const Person &person, const PeerState &state, bool raisesGun)
         menu::natives::bullet.call(start + (way.normalized() * skipped), target, leastHarm, true, weapon, person, true,
                                    ownSpeed, true);
     }
+}
+
+/* The game only lets somebody reload who lacks rounds. */
+void Replay::beginReload(const Person &person, uint32_t weapon) {
+    prepare(person, weapon);
+    isReloading_ = true;
+    hasReloaded_ = false;
+    wasOrdered_ = false;
+    reloadsFor_ = 0.0F;
+    menu::natives::pedInfiniteClip.call(person, false);
+    menu::natives::pedSetClip.call(person, weapon, 0);
+    menu::natives::pedMakeReload.call(person);
+}
+
+void Replay::endReload(const Person &person) {
+    isReloading_ = false;
+    menu::natives::pedInfiniteClip.call(person, true);
+    menu::natives::pedRefillClip.call(person);
+    log(!hasReloaded_ ? "[coop] a friend reloaded, but they did not here"
+        : wasOrdered_ ? "[coop] a friend reloaded, and so did they here, by an order"
+                      : "[coop] a friend reloaded, and so did they here");
+}
+
+bool Replay::reload(const Person &person, const PeerState &state) {
+    constexpr float begins = 0.3F;  /* seconds */
+    constexpr float gaveUp = 0.8F;
+    constexpr float longest = 5.0F;
+    constexpr float standing = 0.5F; /* metres per second */
+    if (!areKnown(needs<ownGunNeeds, reloadNeeds>)) {
+        return false;
+    }
+    const bool hasGun = isGun(state.weapon) && person.inventory().currentWeapon() == static_cast<Weapon>(state.weapon);
+    if (!hasGun || !state.is(PeerState::Reloading)) {
+        if (isReloading_) {
+            endReload(person);
+        }
+        return false;
+    }
+    if (!isReloading_) {
+        if (waiting_ > 0) {
+            return false; /* they fired these before */
+        }
+        beginReload(person, state.weapon);
+    }
+    reloadsFor_ += frameSeconds();
+    const bool stands = state.way().horizontalLength() < standing;
+    const bool does = menu::natives::pedReloading.call<bool>(person);
+    hasReloaded_ |= does;
+    if (!hasReloaded_ && !wasOrdered_ && stands && reloadsFor_ >= begins) {
+        wasOrdered_ = true; /* it stops what they do, so only while they stand */
+        menu::natives::pedReload.call(person, true);
+    }
+    return stands && (does || (!hasReloaded_ && reloadsFor_ < gaveUp)) && reloadsFor_ < longest;
 }
 
 void Replay::crouch(const Person &person, bool on) {

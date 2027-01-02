@@ -55,16 +55,21 @@ void Mirror::stand(const Person &person, float heading) {
  * keep the gun up as long as the place is some metres away. `way` leads there. */
 void Mirror::aim(const Person &person, const Vec3 &way, const Vec3 &aimed, float pace) {
     constexpr float soonest = 0.15F; /* seconds */
+    constexpr float soonestWalking = 0.5F;
+    constexpr float raises = 1.0F; /* each order starts it anew, so let them get it up first */
     constexpr float latest = 1.5F;
     constexpr float corner = 0.2F; /* radians */
     constexpr float aside = 0.03F; /* radians, as good as */
+    constexpr float asideWalking = 0.1F;
     constexpr float closeEnough = 0.5F; /* metres */
     constexpr uint32_t neverFires = 0;  /* deeds shows the shots */
     const Vec3 here = person.position();
     const Vec3 gaze = (aimed - here).normalized();
     const float heading = headingOf(way.x, way.y);
-    const bool isNew = pace != pace_ || turnBetween(heading, heading_) > corner || gaze.distance(gaze_) > aside;
-    if (!isAiming_ || since_ >= latest || (isNew && since_ >= soonest)) {
+    const bool isNew = pace != pace_ || turnBetween(heading, heading_) > corner || gaze.distance(gaze_) > (pace > 0.0F ? asideWalking : aside);
+    const bool isUp = !menu::natives::pedAiming.isKnown() || menu::natives::pedAiming.call<bool>(person);
+    const float patience = !isUp ? raises : pace > 0.0F ? soonestWalking : soonest;
+    if (!isAiming_ || since_ >= latest || (isNew && since_ >= patience)) {
         menu::natives::pedWalkAiming.call(person, here + way, aimed, pace, closeEnough, 0, 0, neverFires, Handle());
         isAiming_ = true;
         isWalking_ = false;

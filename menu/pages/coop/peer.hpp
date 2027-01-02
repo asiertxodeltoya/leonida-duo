@@ -14,6 +14,7 @@ struct PeerState {
         OnMission = 1U << 4U, /* only said by the host */
         Aiming = 1U << 5U,
         Crouching = 1U << 6U,
+        Reloading = 1U << 7U,
     };
 
     static constexpr uint32_t visitShift = 16; /* above it in the flags: for how many seconds they are in a building */
