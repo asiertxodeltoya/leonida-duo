@@ -78,6 +78,7 @@ class Companion {
     bool standsUp(const PeerState &state);
     void sit(const Company &company);
     void measureHarm();
+    void tellAim(bool aims);
     void protect(bool on);
 
     ol::Person person_;
@@ -101,6 +102,7 @@ class Companion {
     int32_t health_ = 0;     /* when they were last looked at, or 0 for not yet */
     int32_t harm_ = 0;
     float untilLook_ = 0.0F; /* seconds */
+    float aimsFor_ = 0.0F;  /* seconds since their player raised the gun */
     float untilSeat_ = 0.0F; /* the same, until they are put into their seat again */
 };
 

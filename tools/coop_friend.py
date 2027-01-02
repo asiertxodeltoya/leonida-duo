@@ -7,7 +7,7 @@ close and hit the player there now and then. With --hurts they hurt the nearest 
 --rides they get into the vehicle of the player, also as the host, and with --drives they come in one of their own, wait for the player to
 get in, and drive around. From then on the streets are theirs, with --people and --cars around the start. With --gives the player gets that many dollars from them, and with --wanted the police. With
 --waypoint they set one on the map, 300 metres to the north of the player. With --shoots they fire a
-pistol, and with --does they do something while they stand. With --robs they threaten whoever is ahead of the player in
+pistol, with --aims they only point it away from the player, and lower it for 3 of every 12 seconds, and with --does they do something while they stand. With --robs they threaten whoever is ahead of the player in
 a shop, for 15 seconds of every 25. --name gives the first of them another name.
 
     python tools/coop_friend.py 192.168.1.20 ABCD2345
@@ -423,13 +423,15 @@ class Walk:
 
     def __init__(self, index: int = 0, fights: bool = False, gives: int = 0, stars: int = 0,
                  waypoint: bool = False, title: str = "", shoots: bool = False, does: str = "",
-                 robs: bool = False) -> None:
+                 robs: bool = False, aims: bool = False) -> None:
+        self.aims = aims
         self.robs = robs
         self.index = index
         self.leader = 0  # whose streets the host has
         self.title = title or NAMES[index]
         self.gives, self.stars = gives, stars
-        self.weapon = PISTOL if shoots else 0
+        self.weapon = PISTOL if shoots or aims else 0
+        self.shoots = shoots
         self.shots, self.until_shot = 0, self.EACH_SHOT
         self.thing = hash_of(does) if does else 0
         self.model = 0  # or the usual one
@@ -476,7 +478,7 @@ class Walk:
     def step(self, theirs: tuple, seconds: float, opponent: int) -> bytes:
         self.time += seconds
         self.until_shot -= seconds
-        if self.weapon and self.until_shot <= 0:
+        if self.shoots and self.until_shot <= 0:
             self.until_shot = self.EACH_SHOT
             self.shots = (self.shots + 1) & 0xFFFF
         if self.fights:
@@ -495,7 +497,8 @@ class Walk:
         along = (-out[1], out[0])
         x, y = (self.center[i] + out[i] * self.RADIUS for i in range(2))
         way = (along[0] * speed, along[1] * speed, 0.0)
-        return self.pack(theirs, (x, y, place[2]), way, along, ALIVE | (AIMING if self.weapon else 0))
+        raises = self.shoots or self.aims and self.time % 12 < 9
+        return self.pack(theirs, (x, y, place[2]), way, out if self.aims else along, ALIVE | (AIMING if raises else 0))
 
     def name(self) -> str:
         return "fights" if self.fights else self.PARTS[self.part][0]
@@ -585,6 +588,7 @@ def main() -> None:
     parser.add_argument("--wanted", type=int, default=0, choices=range(7), help="how many stars they have")
     parser.add_argument("--waypoint", action="store_true", help="set one on the map")
     parser.add_argument("--shoots", action="store_true", help="fire a pistol twice a second, ahead of them")
+    parser.add_argument("--aims", action="store_true", help="point a pistol away from the player, and lower it now and then")
     parser.add_argument("--robs", action="store_true", help="threaten whoever is ahead of the player in a shop")
     parser.add_argument("--does", default="", help="a thing to do while they stand, such as stand_fishing")
     parser.add_argument("--name", type=plain_name, default="", help="of the first friend, instead of " + NAMES[0])
@@ -603,7 +607,7 @@ def main() -> None:
 
     versions = (args.game, args.menu)
     walks = [Walk(i, args.fights, args.gives, args.wanted, args.waypoint and i == 0, args.name if i == 0 else "",
-                  args.shoots, args.does, args.robs)
+                  args.shoots, args.does, args.robs, args.aims)
              for i in range(args.friends)]
     walks[0].model = args.model
     if args.host:

@@ -8,6 +8,9 @@ class Arms {
     /* Call it in every frame. `weapon` is its hash, or 0 for none. */
     void hold(const ol::Person &person, uint32_t weapon);
 
+    /* Whether it really is in their hands. */
+    [[nodiscard]] bool has(uint32_t weapon) const { return weapon == wanted_ && has_; }
+
     /* Whether they have it in their hands by now, or do not seem to get it any more. */
     [[nodiscard]] bool isDone(uint32_t weapon) const;
 

@@ -2,6 +2,7 @@
 
 #include "coop/disguise.hpp"
 #include "coop/passenger.hpp"
+#include "coop/street.hpp"
 
 using namespace ol;
 
@@ -300,6 +301,17 @@ void Companion::measureHarm() {
     health_ = person_.health();
 }
 
+/* Once for each time, as only the console shows whether the game does it. */
+void Companion::tellAim(bool aims) {
+    constexpr float takes = 1.0F; /* seconds to raise it */
+    const float before = aimsFor_;
+    aimsFor_ = aims ? aimsFor_ + frameSeconds() : 0.0F;
+    if (before < takes && aimsFor_ >= takes && menu::natives::pedAiming.isKnown()) {
+        log(menu::natives::pedAiming.call<bool>(person_) ? "[coop] a friend aims, and their gun is up here"
+                                                         : "[coop] a friend aims, but their gun is down here");
+    }
+}
+
 void Companion::sit(const Company &company) {
     constexpr float again = 2.0F; /* seconds */
     untilSeat_ -= untilSeat_ > 0.0F ? frameSeconds() : 0.0F;
@@ -382,7 +394,10 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
     arms_.hold(person_, state.weapon);
     replay_.crouch(person_, state.is(PeerState::Crouching));
     replay_.shoot(person_, state);
-    mirror_.follow(person_, state, age, company.opponent);
+    const bool aims = state.is(PeerState::Aiming) && isGun(state.weapon) && arms_.has(state.weapon);
+    const Vec3 aimed = state.place() + unpackVector(state.aim);
+    tellAim(aims);
+    mirror_.follow(person_, state, age, company.opponent, aims ? &aimed : nullptr);
 }
 
 void Companion::letGo() {

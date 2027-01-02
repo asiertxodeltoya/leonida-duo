@@ -32,6 +32,7 @@ void Mirror::walk(const Person &person, const Vec3 &place, float heading, float 
     if (!isWalking_ || since_ >= each || turnBetween(heading, heading_) > corner || pace != pace_) {
         menu::natives::pedGoTo.call(person, place, pace, Handle(), false, 0, 0.0F);
         isWalking_ = true;
+        isAiming_ = false;
         since_ = 0.0F;
         heading_ = heading;
         pace_ = pace;
@@ -42,11 +43,45 @@ void Mirror::walk(const Person &person, const Vec3 &place, float heading, float 
 
 void Mirror::stand(const Person &person, float heading) {
     constexpr int32_t untilTold = -1;
-    if (isWalking_) {
+    if (isWalking_ || isAiming_) {
         menu::natives::pedStandStill.call(person, untilTold);
         isWalking_ = false;
+        isAiming_ = false;
     }
     menu::natives::pedWantHeading.call(person, heading);
+}
+
+/* The game has no order to only aim, but one to walk somewhere and aim at something else. Without a pace they stay, and
+ * keep the gun up as long as the place is some metres away. `way` leads there. */
+void Mirror::aim(const Person &person, const Vec3 &way, const Vec3 &aimed, float pace) {
+    constexpr float soonest = 0.15F; /* seconds */
+    constexpr float latest = 1.5F;
+    constexpr float corner = 0.2F; /* radians */
+    constexpr float aside = 0.03F; /* radians, as good as */
+    constexpr float closeEnough = 0.5F; /* metres */
+    constexpr uint32_t neverFires = 0;  /* deeds shows the shots */
+    const Vec3 here = person.position();
+    const Vec3 gaze = (aimed - here).normalized();
+    const float heading = headingOf(way.x, way.y);
+    const bool isNew = pace != pace_ || turnBetween(heading, heading_) > corner || gaze.distance(gaze_) > aside;
+    if (!isAiming_ || since_ >= latest || (isNew && since_ >= soonest)) {
+        menu::natives::pedWalkAiming.call(person, here + way, aimed, pace, closeEnough, 0, 0, neverFires, Handle());
+        isAiming_ = true;
+        isWalking_ = false;
+        since_ = 0.0F;
+        heading_ = heading;
+        pace_ = pace;
+        gaze_ = gaze;
+    }
+    if (pace > 0.0F) {
+        menu::natives::pedWantPace.call(person, pace);
+    }
+}
+
+/* Something else moved them, so the last order is over. */
+void Mirror::beginAnew() {
+    isWalking_ = false;
+    isAiming_ = false;
 }
 
 /* They fight by themselves, close to where the other one is, as blows are too quick to send each of them. Their hits
@@ -58,7 +93,7 @@ bool Mirror::fight(const Person &person, const Person &opponent, float distance)
         if (!isFighting_) {
             person.attack(opponent);
             isFighting_ = true;
-            isWalking_ = false;
+            beginAnew();
         }
         return true;
     }
@@ -74,7 +109,8 @@ void Mirror::flinch() {
     flinch_ = longEnough;
 }
 
-void Mirror::follow(const Person &person, const PeerState &state, float age, const Person &opponent) {
+void Mirror::follow(const Person &person, const PeerState &state, float age, const Person &opponent,
+                    const Vec3 *aimed) {
     constexpr float longestGuess = 0.5F; /* seconds: nobody goes on for longer without saying so */
     constexpr float tooFar = 10.0F;      /* metres: walking there would take too long */
     constexpr float tooHigh = 3.0F;
@@ -90,7 +126,7 @@ void Mirror::follow(const Person &person, const PeerState &state, float age, con
     const float distance = gap.horizontalLength();
     if (distance > tooFar || gap.z > tooHigh || gap.z < -tooHigh) {
         person.setPosition(target);
-        isWalking_ = false;
+        beginAnew();
         isFighting_ = false;
         since_ = 0.0F;
         return;
@@ -102,7 +138,7 @@ void Mirror::follow(const Person &person, const PeerState &state, float age, con
     flinch_ -= flinch_ > 0.0F ? frameSeconds() : 0.0F;
     if (menu::natives::pedRagdoll.call<bool>(person) || menu::natives::pedGettingUp.call<bool>(person)) {
         /* Whatever they are told now would only make them slide over the ground. */
-        isWalking_ = false;
+        beginAnew();
         isFighting_ = false;
         return;
     }
@@ -110,13 +146,13 @@ void Mirror::follow(const Person &person, const PeerState &state, float age, con
         return;
     }
     if (flinch_ > 0.0F) {
-        isWalking_ = false;
+        beginAnew();
         return;
     }
     if (hasJumped) {
         menu::natives::pedJump.call(person, false);
         jump_ = jumpTime;
-        isWalking_ = false;
+        beginAnew();
         return;
     }
     if (jump_ > 0.0F) {
@@ -124,6 +160,22 @@ void Mirror::follow(const Person &person, const PeerState &state, float age, con
         return;
     }
 
+    if (aimed && menu::natives::pedWalkAiming.isKnown()) {
+        constexpr float fastest = 2.0F; /* nobody sprints with the gun up */
+        const Vec3 level = (*aimed - person.position()).horizontal();
+        const Vec3 facing = {.x = state.forward[0], .y = state.forward[1]};
+        const Vec3 gaze = (level.length() > close ? level : facing).normalized();
+        if (speed > standing) {
+            const Vec3 way = velocity.normalized();
+            const float pace = paceFor(speed, gap.dot(way));
+            aim(person, (gap + (way * ahead)).horizontal(), *aimed, pace < fastest ? pace : fastest);
+        } else if (distance > close) {
+            aim(person, gap.horizontal(), *aimed, 1.0F);
+        } else {
+            aim(person, gaze * ahead, *aimed, 0.0F);
+        }
+        return;
+    }
     if (speed > standing) {
         const Vec3 way = velocity.normalized();
         /* Not past them, but to where they are going, or the person would slow down each time. */

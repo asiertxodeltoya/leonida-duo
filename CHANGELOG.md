@@ -4,6 +4,35 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.5
+
+On the branch `friends-aim`, for the issue "Find the native that makes somebody aim a weapon".
+
+**What:** when a friend aims, you see them raise the gun and point it where they aim, standing and walking. They lower it
+when the friend does.
+
+**Why:** they only held it, and the shots came out of lowered hands.
+
+**How:**
+
+- There is no native in 01.003.001 that only aims. `ped_walk_aiming` at `0x70615f0`, uid `0xc7a4753feecea54c`, sends
+  somebody to a place while they aim at another one. In the public database
+  [vi-natives](https://github.com/ragetools/vi-natives) it is `TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD`. That list has names
+  for nearly all natives: look there first. Hands up is in it too, as `TASK_HANDS_UP`, so the guess of 0.12.1 was right.
+- To stand, the pace is 0 and the place is 4 metres ahead. With a place where they already are, the order ends at once.
+  Other co-op mods found this out. None of their code is used.
+- `Mirror::aim` gives the order again when they turn, go another way or change their pace, at most every 0.15 seconds.
+- Only with a gun that really is in their hands. The messages are the same as before, as they had the aim since 0.10.0.
+- The log says one second after a friend raised it whether the game did it: `a friend aims, and their gun is up here`.
+- `tools/coop_friend.py` has `--aims`: a pistol that points away from the player, and is down for 3 of every 12 seconds.
+
+**Tests:** four new ones: standing and turning, walking to the side, only a gun in the hands, and again after a fall. All
+pass: 1183 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and `number-types`.
+
+**Console:** not tried yet.
+
+**Open:** aiming out of a vehicle is not shown.
+
 ## 0.12.4
 
 From the branch `clerk-stays`, on top of 0.12.3. With it, all since 0.9.2 is in `main`: pull requests 4, 5, 6 and 7, and

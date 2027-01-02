@@ -285,6 +285,8 @@
     "interaction_option_done": { "uid": "0xbbcac00c33d6cc3c", "address": "0x6fbb400" },
     "ped_partner": { "uid": "0xda47d31e9be29968", "address": "0x6f99070", "note": "Jason or Lucia, whoever is not played, if the story has them there" },
     "ped_go_to": { "uid": "0x8705c177a43bb734", "address": "0x704c230", "note": "finds a way around: place, pace, vehicle, bool, flags, distance" },
+    "ped_walk_aiming": { "uid": "0xc7a4753feecea54c", "address": "0x70615f0", "note": "place, where to aim, pace, metres, 0, 0, firing pattern or 0, entity; pace 0 to stay, with a place ahead" },
+    "ped_aiming": { "uid": "0x4a3021953243129d", "address": "0x6f52c60", "note": "whether their gun is up" },
     "ped_stand_still": { "uid": "0x126ce6a66e641ec1", "address": "0x703cfa0", "note": "milliseconds, or -1 until told otherwise" },
     "ped_jump": { "uid": "0xfb1f984ef51bf79e", "address": "0x7034bf0" },
     "ped_want_heading": { "uid": "0xd557018f55a58131", "address": "0x6f66260", "note": "radians" },

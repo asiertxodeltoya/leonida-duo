@@ -976,6 +976,88 @@ TEST(theShotsOfAFriendAreSeen) {
     CHECK_EQUAL(Bullet::count, first + 3);
 }
 
+using WalkAiming = test::Recorded<menu::natives::pedWalkAiming>;
+
+/* They point it 20 metres to the north. */
+PeerState aimingAt(const Vec3 &position, const Vec3 &velocity = {}) {
+    PeerState state = friendAt(position, velocity);
+    state.weapon = pistol;
+    state.flags |= PeerState::Aiming;
+    state.aim[1] = 2000;
+    return state;
+}
+
+TEST(aFriendRaisesTheirGun) {
+    constexpr int32_t pace = 6;
+    startArmed(pistol);
+    WalkAiming::use();
+    PeerState state = aimingAt(place);
+    framesOf(state, 40);
+    CHECK_EQUAL(WalkAiming::count, 1);
+    CHECK(WalkAiming::argument<Handle>(0) == Entities::handle(partnerSlot));
+    CHECK(isAbout(WalkAiming::argument<Vec3>(2).y, place.y + 4.0F)); /* a place of their own would end it at once */
+    CHECK(isAbout(WalkAiming::argument<Vec3>(4).y, place.y + 20.0F));
+    CHECK_EQUAL(WalkAiming::args[pace].f, 0.0F);
+    const int32_t stood = StandStill::count;
+
+    state.aim[0] = 2000; /* they turn */
+    framesOf(state, 12);
+    CHECK_EQUAL(WalkAiming::count, 2);
+    CHECK(isAbout(WalkAiming::argument<Vec3>(4).x, place.x + 20.0F));
+    CHECK_EQUAL(StandStill::count, stood);
+
+    state.flags &= ~PeerState::Aiming;
+    framesOf(state, 60);
+    CHECK_EQUAL(WalkAiming::count, 2);
+    CHECK_EQUAL(StandStill::count, stood + 1);
+}
+
+TEST(aFriendWalksWithTheirGunUp) {
+    constexpr int32_t pace = 6;
+    startArmed(pistol);
+    WalkAiming::use();
+    framesOf(aimingAt(place), 40);
+    const int32_t walked = GoTo::count;
+    framesOf(aimingAt(place, {.x = 1.5F}), 12); /* to the side */
+    CHECK_EQUAL(GoTo::count, walked);
+    CHECK_EQUAL(WalkAiming::args[pace].f, 1.0F);
+    CHECK(WalkAiming::argument<Vec3>(2).x > place.x + 3.0F);
+    CHECK(isAbout(WalkAiming::argument<Vec3>(4).y, place.y + 20.0F));
+
+    PeerState state = friendAt(place, {.x = 1.5F}); /* and on, with it down */
+    state.weapon = pistol;
+    framesOf(state, 2);
+    CHECK_EQUAL(GoTo::count, walked + 1);
+}
+
+TEST(onlyAGunInTheirHandsIsRaised) {
+    startArmed(pistol);
+    WalkAiming::use();
+    letsGo = false;
+    inHands = 0; /* it does not arrive */
+    framesOf(aimingAt(place), 60);
+    CHECK_EQUAL(WalkAiming::count, 0);
+    letsGo = true;
+    PeerState state = aimingAt(place);
+    state.weapon = static_cast<uint32_t>(Weapon::FishingRod);
+    framesOf(state, 60);
+    CHECK_EQUAL(WalkAiming::count, 0);
+}
+
+/* A fall or a hit ends what they were told. */
+TEST(aFriendAimsAgainAfterAFall) {
+    startArmed(pistol);
+    WalkAiming::use();
+    framesOf(aimingAt(place), 40);
+    const int32_t before = WalkAiming::count;
+    Ragdoll::result = 1;
+    framesOf(aimingAt(place), 5);
+    CHECK_EQUAL(WalkAiming::count, before);
+    Ragdoll::result = 0;
+    framesOf(aimingAt(place), 1);
+    CHECK_EQUAL(WalkAiming::count, before + 1);
+}
+
 /* From the message of a friend to the clerk, and the other way round. */
 TEST(friendsRobAShopTogether) {
     using Cower = test::Recorded<menu::natives::pedCower>;
