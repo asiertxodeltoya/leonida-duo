@@ -57,4 +57,5 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Scared people do something else on the console of the friend: there they cower | 0.12.2 | A: see 0.12.3 for what the game has them do |
 | Doors of a bank that a friend opens stay shut | 0.11.0 | jorcer05 |
 | Whoever comes second into a shop sees no clerk | 0.12.3 | jorcer05, see 0.12.4: not tried on a console yet |
+| People vanish or stutter for one of two players, and the police are missing or a plain empty car | 0.12.8 | jorcer05: looked at on `same-police` |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |
