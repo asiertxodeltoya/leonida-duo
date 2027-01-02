@@ -87,6 +87,9 @@ class Crowd {
         bool isTaken = false; /* the player drives away with it */
         bool isOwn = false;   /* somebody of this console who plays them */
         float hereFor = 0.0F; /* seconds */
+        bool isShooting = false; /* at a player, by themselves */
+        float sinceOrder = 0.0F; /* seconds since they were told to */
+        bool isPlain = false;    /* the game did not make the look of this vehicle */
         uint8_t lost = 0;     /* how many times they were gone right after they were made */
         float fading = -1.0F; /* seconds since it began to appear, or below 0 once it is all there */
     };
@@ -110,12 +113,20 @@ class Crowd {
     void removeLeft();
     void makeNext();
     void loadAhead();
+    void loadAhead(StreetLook::Kind kind, uint16_t asked, uint64_t (&ahead)[4]);
+    static bool shoot(Extra &extra, const ol::Person &person, const ol::Person &opponent);
     [[nodiscard]] bool isMissing(const Extra &extra) const;
     static void beginFade(Extra &extra);
     static void fadeIn(Extra &extra);
     static void endFade(Extra &extra);
     static void personAppeared(const ol::Person &person);
     static void vehicleAppeared(const ol::Vehicle &vehicle, ol::VehicleResult result);
+    struct Refused {
+        uint64_t model = 0;
+        int32_t times = 0;
+        float wait = 0.0F; /* seconds until it is tried again */
+    };
+
     void refuse(uint64_t model);
     [[nodiscard]] bool isRefused(uint64_t model) const;
     void drive(Extra &extra);
@@ -131,9 +142,10 @@ class Crowd {
 
     Extra extras_[most];
     ol::Entity left_[most];              /* those who stayed when the streets became the own ones again */
-    uint64_t refused_[mostRefused] = {}; /* models that did not load */
+    Refused refused_[mostRefused];       /* models that did not load */
     int32_t nextRefused_ = 0;
     uint64_t ahead_[mostAhead] = {}; /* models of vehicles that load before their turn, or 0 */
+    uint64_t peopleAhead_[mostAhead] = {}; /* the same for people */
     ol::Vec3 center_; /* where the host is */
     Ride ride_ = {};  /* of the host */
     ol::Vehicle offered_;

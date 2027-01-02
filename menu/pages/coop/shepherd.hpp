@@ -23,6 +23,10 @@ class Shepherd {
      * cower. */
     void setRobbery(const Robbery *robbery) { robbery_ = robbery; }
 
+    /* The stars of each player, or 0. The police here only know of the player of this console, so they are told to go
+     * after the others too. */
+    void setStars(ol::List<const int32_t> stars);
+
     /* The next part of all, for a message. */
     void write(Street &street);
 
@@ -60,6 +64,8 @@ class Shepherd {
         int8_t seat = 0;
         uint16_t vehicle = 0;
         bool isCowering = false;
+        bool isLooked = false;  /* the look of a vehicle was read */
+        uint32_t chasesAt = 0;  /* the frame in which the police were told to go after a guest, or 0 */
         bool isLeftOut = false; /* in a vehicle that the others do not have */
         bool isWanted = false; /* in the last count */
         uint8_t toldNew = 0;   /* in how many parts it came first, as somebody new */
@@ -77,6 +83,8 @@ class Shepherd {
     void takeNextId();
     void take(uintptr_t object, ol::EntityKind kind, ol::List<Shared> places);
     void examine(Shared &shared);
+    void chase(Shared &shared, const ol::Person &person);
+    void lookAtVehicle();
     void upset(const Shared &victim, const ol::Person &guest);
     [[nodiscard]] bool isSeen(const Shared &victim) const;
     [[nodiscard]] float scoreOf(ol::EntityKind kind, uintptr_t object, const ol::Vec3 &center) const;
@@ -92,6 +100,7 @@ class Shepherd {
     Shared shared_[most]; /* the vehicles first, as people are in them */
     ol::Person players_[ol::mostPlayers];
     ol::Vehicle theirs_[ol::mostPlayers];
+    int32_t stars_[ol::mostPlayers] = {};
     uint16_t lastId_ = 0;
     int32_t examined_ = 0;
     int32_t nextMove_ = 0;

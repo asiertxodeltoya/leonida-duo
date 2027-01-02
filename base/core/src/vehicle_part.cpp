@@ -205,6 +205,44 @@ List<VehiclePart> Vehicle::fittingParts(List<VehiclePart> room) const {
     return parts.written();
 }
 
+uint32_t Vehicle::readyLook() const {
+    const AssetTable variants(addresses::vehicleVariants);
+    const uint64_t ownModel = model();
+    const GameList<uintptr_t> worn = wornBy(*this);
+    uint32_t ids[mostWornParts];
+    int32_t size = 0;
+    for (uint32_t i = 0; i < worn.size() && size < mostWornParts; i++) {
+        if (const VehiclePart part = read(worn.at(i)); part) {
+            ids[size++] = part.id;
+        }
+    }
+    uint32_t best = 0;
+    int32_t most = 0;
+    for (uint32_t i = 0; ownModel != 0 && size > 0 && i < variants.size(); i++) {
+        const uintptr_t variant = variants.at(i);
+        if (memory::read<uint64_t>(variant + variantModel) != ownModel) {
+            continue;
+        }
+        const uintptr_t data = memory::readPointer(variant + offsetof(Asset, data));
+        const uintptr_t list = data ? data + variantParts : 0;
+        const GameList<uint32_t> parts(list, list + 8);
+        int32_t score = 0; /* one up for each part that it wears, and one down for each that it does not */
+        for (uint32_t j = 0; j < parts.size(); j++) {
+            const uint32_t id = parts.at(j);
+            bool isWorn = false;
+            for (int32_t k = 0; k < size; k++) {
+                isWorn = isWorn || ids[k] == id;
+            }
+            score += isWorn ? 1 : -1;
+        }
+        if (score > most) {
+            most = score;
+            best = memory::read<uint32_t>(variant + offsetof(Asset, id));
+        }
+    }
+    return best;
+}
+
 List<VehiclePart> partsOf(const VehicleVariant &look, List<VehiclePart> room) {
     PartWriter parts(room);
     if (look.detail == VehicleVariant::whole) {

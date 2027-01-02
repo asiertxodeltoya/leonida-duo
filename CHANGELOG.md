@@ -4,6 +4,48 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.9
+
+On the branch `same-police`, on top of 0.12.8.
+
+**What:** people of the other console appear sooner and stumble less, a police car looks like one, and the police go after
+guests too, and shoot.
+
+**Why:** the first players from outside had two consoles next to each other in one network. People were fine for one, and
+missing or stuttering for the other one. The police hardly existed for the second player, and a police car was a plain
+one without anybody in it. By the code:
+
+- A model that took more than 5 seconds to load was never asked for again on the street. 0.12.4 mended that for buildings
+  only.
+- People loaded one after the other, and a slow one held up all others. Only vehicles loaded ahead.
+- Whoever walked about as fast as the limit between two paces got a new order each time, and began to walk anew.
+- Each console gave a vehicle a random look of its model.
+- The police of the host only knew of the host. The copies of them on the other console held a gun, but only had orders for
+  a fight with fists.
+
+**How:**
+
+- `crowd`: models that did not load are tried again after 20 seconds, then later each time. Four models of people load
+  ahead too, those in vehicles first. Whoever has loaded is made before the others.
+- `mirror`: for the people of the street, a pace lasts for half a second at least.
+- `Vehicle::readyLook` finds the ready-made look that is the most like the one of a vehicle. `StreetLook::variant` and
+  `weapon`, which were empty for vehicles, have that and the paint. So the messages stay as long as they were. Without that
+  look, the vehicle gets any, as before.
+- `Shepherd::chase`: police on foot within 60 metres of a guest with stars, who is nearer than the host, attack that guest.
+- `Crowd::shoot`: whoever has a gun and fights a player does it by themselves, as long as they are within 12 metres of their
+  place on the other console. **They really hurt the player who is their target.**
+
+**Tests:** nine new ones for the menu and one for the base. Those of the menu fail without the parts that they are for. All
+pass: 1196 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts-check` and `number-types`.
+
+**Console:** not tried yet.
+
+**Open:**
+
+- Whether the looks of police cars are among the ready-made ones on a console, and whether the police obey `chase`.
+- Police in a vehicle do not chase a guest until they get out, and their sirens are not shared.
+- A second player thrown out of a vehicle, and the second controller, are not part of this.
+
 ## 0.12.8
 
 On the branch `loaded-gun`, on top of 0.12.7.

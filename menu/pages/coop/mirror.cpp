@@ -28,7 +28,12 @@ float paceFor(float speed, float behind) {
 
 void Mirror::walk(const Person &person, const Vec3 &place, float heading, float pace) {
     constexpr float corner = 0.2F; /* radians */
-    const float each = isOneOfMany_ && pace <= 1.0F ? 1.0F : 0.3F; /* seconds */
+    constexpr float soonest = 0.5F; /* seconds: a new order begins with a step that looks like a stumble */
+    /* Whoever is just between two paces would change all the time. */
+    if (isOneOfMany_ && isWalking_ && since_ < soonest && pace - pace_ <= 1.0F && pace_ - pace <= 1.0F) {
+        pace = pace_;
+    }
+    const float each = !isOneOfMany_ ? 0.3F : pace <= 1.0F ? 1.0F : soonest; /* seconds */
     if (!isWalking_ || since_ >= each || turnBetween(heading, heading_) > corner || pace != pace_) {
         menu::natives::pedGoTo.call(person, place, pace, Handle(), false, 0, 0.0F);
         isWalking_ = true;
@@ -176,7 +181,8 @@ void Mirror::follow(const Person &person, const PeerState &state, float age, con
         }
         return;
     }
-    if (speed > standing) {
+    constexpr float stillGoes = 0.15F; /* metres per second, for whoever is on their way */
+    if (speed > (isOneOfMany_ && isWalking_ ? stillGoes : standing)) {
         const Vec3 way = velocity.normalized();
         /* Not past them, but to where they are going, or the person would slow down each time. */
         const Vec3 place = target + (way * ahead);

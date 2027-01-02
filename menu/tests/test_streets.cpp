@@ -1517,7 +1517,179 @@ TEST(aModelThatDoesNotLoadDoesNotHoldUpTheOthers) {
     CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
     const int32_t requests = RequestModel::count;
     guestFrames(&street, 700);
-    CHECK(RequestModel::count <= requests + 2); /* they are not asked for again and again */
+    CHECK(RequestModel::count <= requests + 6); /* they are not asked for again and again */
+}
+
+TEST(whoeverLoadedTooSlowlyIsTriedAgainOnTheStreet) {
+    startGuest();
+    ModelLoaded::result = 0;
+    const Street street = usualStreet();
+    guestFrames(&street, 400);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 0);
+    ModelLoaded::result = 1;
+    guestFrames(&street, 1800);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 2);
+}
+
+TEST(aSlowModelDoesNotHoldUpTheOthers) {
+    startGuest();
+    test::put(
+        natives::modelLoaded,
+        +[](NativeContext *context) { context->result[0].u = context->args[0].u == carModel ? 0 : 1; });
+    StreetLook looks[] = {lookOf(1, StreetLook::Person), lookOf(2, StreetLook::Person)};
+    looks[0].model = carModel; /* any that does not load */
+    const StreetMove moves[] = {moveOf(1, 5.0F), moveOf(2, 30.0F)};
+    const Street street = streetWith(looks, moves);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(countOf(EntityKind::Person, ofMenu), 1);
+}
+
+namespace {
+
+uint64_t askedLook;
+int32_t wholeLooks;
+bool makesLooks;
+
+int32_t createLook(const detail::VehicleOptions *request, const void *extras, detail::VehicleAnswer *result) {
+    askedLook = request->model;
+    if (!request->isWholeVariant) {
+        return createVehicle(request, extras, result);
+    }
+    wholeLooks++;
+    if (makesLooks) {
+        put(EntityKind::Vehicle, {.x = request->position[0], .y = request->position[1], .z = request->position[2]},
+            ofMenu);
+    }
+    *result = detail::VehicleAnswer::Queued;
+    return 1;
+}
+
+Street streetWithPoliceCar() {
+    startGuest();
+    test::put(addresses::vehicleCreate, createLook);
+    wholeLooks = 0;
+    makesLooks = true;
+    StreetLook looks[] = {lookOf(1, StreetLook::Vehicle)};
+    looks[0].variant = 0x55;
+    const StreetMove moves[] = {moveOf(1, 12.0F)};
+    return streetWith(looks, moves);
+}
+
+} // namespace
+
+TEST(aPoliceCarLooksLikeOne) {
+    const Street street = streetWithPoliceCar();
+    guestFrames(&street, 60);
+    CHECK_EQUAL(wholeLooks, 1);
+    CHECK_EQUAL(askedLook, 0x55U);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}
+
+TEST(aCarWithoutItsLookIsBetterThanNone) {
+    const Street street = streetWithPoliceCar();
+    makesLooks = false;
+    guestFrames(&street, 1500);
+    CHECK_EQUAL(wholeLooks, 1);
+    CHECK_EQUAL(askedLook, carModel);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}
+
+namespace {
+
+constexpr auto gun = static_cast<uint32_t>(Weapon::GirardiES18);
+
+/* Somebody 10 metres away with a gun, who fights the player. */
+Street streetWithShooter() {
+    startGuest();
+    test::putRest(needs<Inventory::weaponNeeds, menu::addresses::weaponFind>);
+    test::put(natives::pedHasWeapon, +[](NativeContext *context) { context->result[0].u = 1; });
+    test::put(
+        natives::pedCurrentWeapon,
+        +[](NativeContext *context) { *reinterpret_cast<uint32_t *>(context->args[2].u) = gun; });
+    test::put(menu::addresses::weaponFind, +[](Weapon /*weapon*/) { return uintptr_t{1}; });
+    StreetLook looks[] = {lookOf(1, StreetLook::Person)};
+    looks[0].weapon = gun;
+    StreetMove moves[] = {moveOf(1, 10.0F)};
+    moves[0].flags = StreetMove::Fighting;
+    moves[0].opponent = 1;
+    return streetWith(looks, moves);
+}
+
+} // namespace
+
+TEST(thePoliceShootFromAfar) {
+    Street street = streetWithShooter();
+    guestFrames(&street, 120);
+    CHECK_EQUAL(Attack::count, 1); /* and not again and again */
+    CHECK(Attack::argument<Handle>(2) == fake::player);
+    street.moves[0] = moveOf(1, 25.0F); /* they are somewhere else by then, and do not fight any more */
+    GoTo::use();
+    guestFrames(&street, 30);
+    CHECK_EQUAL(Attack::count, 1);
+}
+
+TEST(whoeverFightsSomewhereElseGoesThere) {
+    Street street = streetWithShooter();
+    guestFrames(&street, 60);
+    CHECK_EQUAL(Attack::count, 1);
+    street.moves[0].place[1] = packLength(9.0F);
+    guestFrames(&street, 60);
+    CHECK_EQUAL(Attack::count, 1); /* a little further they shoot on */
+    street.moves[0].place[1] = packLength(40.0F);
+    guestFrames(&street, 3);
+    const Vec3 there = fake::playerPosition + Vec3{.x = 10.0F, .y = 40.0F};
+    CHECK(isAbout(crowd.person(1).position(), there, 1.0F));
+}
+
+namespace {
+
+int32_t copSlot;
+
+/* The police are 22 metres from the player here, and 2 metres from a guest with that many stars. */
+void policeFrames(int32_t stars, int32_t count) {
+    startHost();
+    copSlot = putPerson(22.0F);
+    test::put(
+        menu::natives::pedGroup, +[](NativeContext *context) {
+            constexpr uint32_t police = 0xa49e591c;
+            context->result[0].u = slotOf(context->args) == copSlot ? police : 0;
+        });
+    const Person guest(handleOf(putPerson(20.0F, 0.0F, ofMenu)));
+    putPerson(21.0F); /* anybody else */
+    const Person here[] = {Person(fake::player), guest};
+    const int32_t all[] = {0, stars};
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        shepherd.setStars(all);
+        shepherd.update(here, {});
+    }
+}
+
+} // namespace
+
+TEST(thePoliceGoAfterAGuestToo) {
+    policeFrames(2, 100);
+    CHECK_EQUAL(Attack::count, 1);
+    CHECK(Attack::argument<Handle>(0) == handleOf(copSlot));
+    CHECK(Attack::argument<Handle>(2) == handleOf(copSlot + 1));
+}
+
+TEST(thePoliceLeaveAGuestWithoutStarsAlone) {
+    policeFrames(0, 100);
+    CHECK_EQUAL(Attack::count, 0);
+}
+
+TEST(whoeverIsBetweenTwoPacesDoesNotStumble) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    GoTo::use();
+    for (int32_t i = 0; i < 20; i++) {
+        street.moves[2].way[1] = i % 2 == 0 ? 215 : 225;
+        guestFrames(&street, 6);
+    }
+    CHECK(GoTo::count >= 1);
+    CHECK(GoTo::count <= 9);
 }
 
 /* The game makes one after the other, but their models can load meanwhile. */

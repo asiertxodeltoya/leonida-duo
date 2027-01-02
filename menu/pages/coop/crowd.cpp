@@ -1,5 +1,7 @@
 #include "coop/crowd.hpp"
 
+#include "coop/deeds.hpp"
+
 #include "coop/companion.hpp"
 #include "misc/other_vehicles.hpp"
 
@@ -176,8 +178,8 @@ void Crowd::shareRooms(Rooms rooms) {
     for (Extra &extra : extras_) {
         extra.lost = 0;
     }
-    for (uint64_t &model : refused_) { /* it may only have taken too long */
-        model = 0;
+    for (Refused &each : refused_) { /* it may only have taken too long */
+        each = {};
     }
 }
 
@@ -357,13 +359,21 @@ void Crowd::empty() {
 /* --- Making them ------------------------------------------------------------------------------ */
 
 void Crowd::refuse(uint64_t model) {
-    refused_[nextRefused_] = model;
+    constexpr float first = 20.0F; /* seconds, and longer each time, as some never load */
+    for (Refused &each : refused_) {
+        if (each.model == model) {
+            each.times++;
+            each.wait = first * static_cast<float>(each.times * each.times);
+            return;
+        }
+    }
+    refused_[nextRefused_] = {.model = model, .times = 1, .wait = first};
     nextRefused_ = (nextRefused_ + 1) % mostRefused;
 }
 
 bool Crowd::isRefused(uint64_t model) const {
-    for (const uint64_t each : refused_) {
-        if (each == model) {
+    for (const Refused &each : refused_) {
+        if (each.model == model && each.wait > 0.0F) {
             return true;
         }
     }
@@ -433,7 +443,9 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
         return;
     }
     if (!vehicle) {
-        if (result == VehicleResult::NotLoaded) {
+        if (extra->look.variant != 0 && !extra->isPlain) {
+            extra->isPlain = true; /* any look is better than none */
+        } else if (result == VehicleResult::NotLoaded) {
             asker->refuse(extra->look.model);
         }
         return;
@@ -441,6 +453,9 @@ void Crowd::vehicleAppeared(const Vehicle &vehicle, VehicleResult result) {
     vehicle.setInvincible(true); /* it breaks only when it does so on the other console */
     vehicle.startEngine();
     clearSpotOf(vehicle);
+    if (!extra->isPlain && extra->look.weapon != 0 && areKnown(::needs<Vehicle::partNeeds>)) {
+        vehicle.fit(partOf(extra->look.weapon)); /* its paint */
+    }
     extra->entity = vehicle;
     beginFade(*extra);
 }
@@ -456,12 +471,18 @@ bool Crowd::isMissing(const Extra &extra) const {
            extra.silence <= soon && !isRefused(extra.look.model);
 }
 
-/* The game makes one vehicle after the other. So the models of the next ones load meanwhile, the nearest first. */
+/* The game makes one after the other. So the models of the next ones load meanwhile, the nearest first. */
 void Crowd::loadAhead() {
+    loadAhead(StreetLook::Vehicle, askedVehicle, ahead_);
+    loadAhead(StreetLook::Person, askedPerson, peopleAhead_);
+}
+
+void Crowd::loadAhead(StreetLook::Kind kind, uint16_t askedId, uint64_t (&ahead)[mostAhead]) {
+    constexpr float beforeOthers = 300.0F; /* metres that whoever is in a vehicle counts as nearer */
     const Vec3 center = Player::current().position();
     uint64_t wanted[mostAhead] = {};
     int32_t size = 0;
-    if (const Extra *const asked = find(askedVehicle); asked) {
+    if (const Extra *const asked = find(askedId); asked) {
         wanted[size++] = asked->look.model; /* or it would be let go while it loads */
     }
     const auto isIn = [](const uint64_t (&models)[mostAhead], uint64_t model) {
@@ -472,11 +493,14 @@ void Crowd::loadAhead() {
         }
         return false;
     };
+    const auto distanceOf = [&](const Extra &extra) {
+        return extra.place.distance(center) - (extra.move.vehicle != 0 ? beforeOthers : 0.0F);
+    };
     while (size < mostAhead) {
         const Extra *best = nullptr;
         for (const Extra &extra : extras_) {
-            if (extra.look.kind == StreetLook::Vehicle && isMissing(extra) && !isIn(wanted, extra.look.model) &&
-                (!best || extra.place.distance(center) < best->place.distance(center))) {
+            if (extra.look.kind == kind && isMissing(extra) && !isIn(wanted, extra.look.model) &&
+                (!best || distanceOf(extra) < distanceOf(*best))) {
                 best = &extra;
             }
         }
@@ -485,16 +509,16 @@ void Crowd::loadAhead() {
         }
         wanted[size++] = best->look.model;
     }
-    for (uint64_t &model : ahead_) {
+    for (uint64_t &model : ahead) {
         if (model != 0 && !isIn(wanted, model)) {
             releaseModel(model);
             model = 0;
         }
     }
     for (int32_t i = 0; i < size; i++) {
-        for (int32_t j = 0; j < mostAhead && !isIn(ahead_, wanted[i]); j++) {
-            if (ahead_[j] == 0) {
-                ahead_[j] = wanted[i];
+        for (int32_t j = 0; j < mostAhead && !isIn(ahead, wanted[i]); j++) {
+            if (ahead[j] == 0) {
+                ahead[j] = wanted[i];
                 requestModel(wanted[i]);
             }
         }
@@ -504,11 +528,14 @@ void Crowd::loadAhead() {
 /* The nearest one of each kind that is not there yet. */
 void Crowd::makeNext() {
     constexpr float beforeOthers = 300.0F; /* metres that whoever is in a vehicle counts as nearer */
+    constexpr float untilLoaded =
+        1000.0F; /* the same the other way: one that loads slowly does not hold up the others */
     const Vec3 center = Player::current().position();
     const Extra *person = nullptr;
     const Extra *vehicle = nullptr;
     const auto distanceOf = [&](const Extra &extra) {
-        return extra.place.distance(center) - (extra.move.vehicle != 0 ? beforeOthers : 0.0F);
+        return extra.place.distance(center) - (extra.move.vehicle != 0 ? beforeOthers : 0.0F) +
+               (isModelLoaded(extra.look.model) ? 0.0F : untilLoaded);
     };
     for (const Extra &extra : extras_) {
         if (!isMissing(extra)) {
@@ -523,11 +550,13 @@ void Crowd::makeNext() {
     }
     asker = this;
     if (vehicle && askedVehicle == 0) {
+        const bool hasLook = vehicle->look.variant != 0 && !vehicle->isPlain;
         const VehicleRequest request = {
             .model = static_cast<VehicleModel>(vehicle->look.model),
             .position = vehicle->place,
             .forward = unpackTurn(vehicle->move.turn).forward,
-            .look = {},
+            .look = hasLook ? VehicleVariant{.variant = vehicle->look.variant, .detail = VehicleVariant::whole}
+                            : VehicleVariant{},
             .seenFrom = {},
             .inTheAir = true, /* it is set to its place anyway */
         };
@@ -713,6 +742,32 @@ bool Crowd::sit(Extra &extra, const Person &person) {
     return true;
 }
 
+/* Somebody with a gun, such as the police, fights from afar. They do it by themselves as long as they are about where
+ * they are on the other console. Returns false when they have to go there. */
+bool Crowd::shoot(Extra &extra, const Person &person, const Person &opponent) {
+    constexpr float begins = 6.0F; /* metres */
+    constexpr float ends = 12.0F;
+    constexpr float again = 5.0F; /* seconds */
+    const bool canShoot = opponent && opponent.isAlive() && isGun(extra.look.weapon) &&
+                          extra.arms.has(extra.look.weapon) && areKnown(::needs<menu::natives::pedInCombat>) &&
+                          person.distanceTo(extra.place) < (extra.isShooting ? ends : begins);
+    if (!canShoot) {
+        if (extra.isShooting) {
+            extra.isShooting = false;
+            person.stop();
+            extra.mirror.forget();
+        }
+        return false;
+    }
+    extra.sinceOrder += frameSeconds();
+    if (!extra.isShooting || (extra.sinceOrder >= again && !menu::natives::pedInCombat.call<bool>(person, opponent))) {
+        extra.isShooting = true;
+        extra.sinceOrder = 0.0F;
+        person.attack(opponent);
+    }
+    return true;
+}
+
 void Crowd::act(Extra &extra, List<const Person> players) {
     constexpr int32_t untilTold = -1;
     const Person person(extra.entity.handle());
@@ -735,6 +790,11 @@ void Crowd::act(Extra &extra, List<const Person> players) {
     if (isCowering) {
         return;
     }
+    const bool isFighting = extra.move.is(StreetMove::Fighting) && extra.move.opponent < players.size();
+    const Person opponent = isFighting ? players[extra.move.opponent] : Person();
+    if (shoot(extra, person, opponent)) {
+        return;
+    }
     const Vec3 forward = unpackTurn(extra.move.turn).forward;
     PeerState state = {};
     state.position[0] = extra.place.x;
@@ -746,8 +806,7 @@ void Crowd::act(Extra &extra, List<const Person> players) {
     state.forward[0] = forward.x;
     state.forward[1] = forward.y;
     extra.mirror.beOneOfMany();
-    const bool isFighting = extra.move.is(StreetMove::Fighting) && extra.move.opponent < players.size();
-    extra.mirror.follow(person, state, extra.age, isFighting ? players[extra.move.opponent] : Person());
+    extra.mirror.follow(person, state, extra.age, opponent);
 }
 
 void Crowd::tellCount() {
@@ -784,6 +843,9 @@ void Crowd::update(const Street *news, List<const Person> players) {
         removeLeft();
         log("[street] the streets are those of the host now");
     }
+    for (Refused &each : refused_) {
+        each.wait -= each.wait > 0.0F ? frameSeconds() : 0.0F;
+    }
     empty();
     takeOffered();
     offered_ = {};
@@ -807,6 +869,7 @@ void Crowd::update(const Street *news, List<const Person> players) {
             extra.arms = {};
             extra.isDown = false;
             extra.isCowering = false;
+            extra.isShooting = false;
             extra.fading = -1.0F;
         } else if (extra.look.kind == StreetLook::Vehicle) {
             fadeIn(extra);
@@ -902,11 +965,15 @@ void Crowd::leave() {
     for (Extra &extra : extras_) {
         remove(extra);
     }
-    for (const uint64_t model : ahead_) {
-        if (model != 0) {
-            releaseModel(model);
+    const auto letGoOf = [](const uint64_t (&models)[mostAhead]) {
+        for (const uint64_t model : models) {
+            if (model != 0) {
+                releaseModel(model);
+            }
         }
-    }
+    };
+    letGoOf(ahead_);
+    letGoOf(peopleAhead_);
     menu::natives::peopleFill.call();
     menu::natives::trafficFill.call();
     log("[street] the streets are the own ones again");
@@ -922,13 +989,17 @@ void Crowd::forget() {
     }
     askedPerson = 0; /* whoever comes now is not wanted any more */
     askedVehicle = 0;
-    for (uint64_t &model : ahead_) {
-        model = 0;
+    for (int32_t i = 0; i < mostAhead; i++) {
+        ahead_[i] = 0;
+        peopleAhead_[i] = 0;
     }
     taken_ = 0;
     offered_ = {};
     told_ = 0;
     shareRooms(Rooms::Own);
+    for (Refused &each : refused_) {
+        each = {};
+    }
     isKnown_ = false;
     isShown_ = false;
 }

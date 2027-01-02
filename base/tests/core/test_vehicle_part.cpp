@@ -244,6 +244,20 @@ TEST(wearsExactlyTheGivenParts) {
     CHECK_EQUAL(Add::args[2].u, Foreign);
 }
 
+TEST(findsTheReadyLookOfAVehicle) {
+    const Vehicle car = startWithCar();
+    const FakeParts game;
+    wear({&game.assets[1], &game.assets[2]}); /* sport and race */
+    CHECK_EQUAL(car.readyLook(), 101U);
+    wear({&game.assets[0], &game.assets[1], &game.assets[3]});
+    CHECK_EQUAL(car.readyLook(), 100U);
+    wear({&game.assets[5]}); /* only another model has it */
+    CHECK_EQUAL(car.readyLook(), 0U);
+    wear({});
+    CHECK_EQUAL(car.readyLook(), 0U);
+    CHECK_EQUAL(Vehicle().readyLook(), 0U);
+}
+
 TEST(aVehicleThatIsGoneHasNoParts) {
     startWithCar();
     const FakeParts game;
