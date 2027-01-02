@@ -17,12 +17,6 @@ class Mirror {
     /* Lets them feel a hit for a moment, before they are told anything again. */
     void flinch();
 
-    /* Whether they were told to have the gun up. */
-    [[nodiscard]] bool isAiming() const { return isAiming_; }
-
-    /* They fire now, and a new order would cut that off. */
-    void letShoot() { sinceShot_ = 0.0F; }
-
     void forget() { *this = {}; }
 
     static constexpr auto needs = ol::listOf<menu::natives::pedGoTo, menu::natives::pedStandStill,
@@ -49,7 +43,6 @@ class Mirror {
     float since_ = 0.0F; /* seconds since they were told where to go */
     float heading_ = 0.0F;
     float pace_ = 0.0F;
-    float sinceShot_ = 1.0F; /* seconds */
     ol::Vec3 gaze_; /* to where they aim, 1 long */
 };
 

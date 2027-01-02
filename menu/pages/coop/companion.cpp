@@ -396,9 +396,7 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
     const bool aims = state.is(PeerState::Aiming) && isGun(state.weapon) && arms_.has(state.weapon);
     const Vec3 aimed = state.place() + unpackVector(state.aim);
     tellAim(aims);
-    if (replay_.shoot(person_, state, aims || mirror_.isAiming())) {
-        mirror_.letShoot(); /* before it may turn them, which would end the shot */
-    }
+    replay_.shoot(person_, state, aims);
     mirror_.follow(person_, state, age, company.opponent, aims ? &aimed : nullptr);
 }
 

@@ -31,7 +31,7 @@ constexpr uint32_t smokes[] = {
     textKeyOf("consumable_pocket_weed_420"),
 };
 
-constexpr auto ownGunNeeds = listOf<menu::natives::pedShootAt, menu::natives::pedAiming,
+constexpr auto ownGunNeeds = listOf<menu::natives::pedPullTrigger, menu::natives::pedAiming,
                                     menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven, menu::natives::pedInfiniteAmmo,
                                     menu::natives::pedInfiniteClip, ammoNeeds>;
 
@@ -304,8 +304,6 @@ void Replay::watchShots(const Person &person, bool raisesGun) {
         raising_ += frameSeconds();
         const bool shoots = menu::natives::pedShooting.isKnown() && menu::natives::pedShooting.call<bool>(person);
         seen_ += shoots && !wasShooting_ ? 1 : 0;
-        unseen_ = shoots ? 0 : unseen_;
-        unseenFor_ = unseen_ > 0 ? unseenFor_ + frameSeconds() : 0.0F;
         wasShooting_ = shoots;
         return;
     }
@@ -335,8 +333,6 @@ void Replay::prepare(const Person &person, uint32_t weapon) {
     if (loaded_ != weapon) {
         loaded_ = weapon;
         isFull_ = false;
-        isStuck_ = false;
-        unseen_ = 0;
         char line[64];
         log(TextWriter(line).append("[coop] the gun of a friend had ", loadGun(person, static_cast<Weapon>(weapon)),
                                     " rounds").text());
@@ -347,54 +343,46 @@ void Replay::prepare(const Person &person, uint32_t weapon) {
     }
 }
 
-bool Replay::shoot(const Person &person, const PeerState &state, bool raisesGun) {
+void Replay::shoot(const Person &person, const PeerState &state, bool raisesGun) {
     constexpr int32_t leastHarm = 1;
     constexpr float ownSpeed = -1.0F;
     constexpr float fromHands = 0.8F; /* metres */
     constexpr float outOfVehicle = 2.0F;
     constexpr float patience = 0.6F; /* seconds: some never get it up, such as while they run */
-    constexpr int32_t takes = 3000;  /* milliseconds, at most */
-    constexpr int32_t tries = 4;
-    constexpr float longEnough = 1.0F; /* seconds */
-    constexpr uint32_t oneByOne = 0xc6ee6b4c;
+    constexpr float usual = -1.0F;   /* as the scripts of the game have it */
+    constexpr int32_t rightHand = 0;
     constexpr Vec3 shoulder = {.z = 0.5F};
     count(state);
     watchShots(person, raisesGun);
     const auto weapon = static_cast<Weapon>(state.weapon);
-    const bool isReady = raisesGun && isGun(state.weapon) && areKnown(needs<ownGunNeeds, Inventory::weaponNeeds>) &&
-                         person.inventory().currentWeapon() == weapon;
-    if (isReady) {
+    const bool hasGun = isGun(state.weapon) && !person.vehicle() &&
+                        areKnown(needs<ownGunNeeds, Inventory::weaponNeeds>) &&
+                        person.inventory().currentWeapon() == weapon;
+    if (hasGun && (raisesGun || waiting_ > 0)) {
         prepare(person, state.weapon);
     }
     untilShot_ -= untilShot_ > 0.0F ? frameSeconds() : 0.0F;
     if (waiting_ == 0 || untilShot_ > 0.0F) {
-        return false;
+        return;
     }
     if (!isGun(state.weapon) || !areKnown(needs<bulletNeeds, menu::addresses::weaponFind, Inventory::weaponNeeds>)) {
         waiting_ = 0;
-        return false;
+        return;
     }
     if (person.inventory().currentWeapon() != weapon || !canFire(weapon)) {
         waiting_ = 1; /* it is on its way into their hands */
-        return false;
+        return;
     }
     const Vec3 target = state.place() + unpackVector(state.aim);
-    if (isReady && !isStuck_ && unseen_ >= tries && unseenFor_ >= longEnough) {
-        isStuck_ = true;
-        log("[coop] the gun of a friend does not fire, so they get bullets beside it");
-    }
-    if (isReady && !isStuck_) {
-        if (menu::natives::pedAiming.call<bool>(person)) {
-            menu::natives::pedShootAt.call(person, target, takes, oneByOne, true);
-            waiting_--;
-            fired_++;
-            unseen_++;
-            untilShot_ = betweenShots;
-            return true;
+    if (hasGun) {
+        if (raisesGun && raising_ < patience && !menu::natives::pedAiming.call<bool>(person)) {
+            return;
         }
-        if (raising_ < patience) {
-            return false;
-        }
+        menu::natives::pedPullTrigger.call(person, target, true, usual, rightHand, usual);
+        waiting_--;
+        fired_++;
+        untilShot_ = betweenShots;
+        return;
     }
     waiting_--;
     untilShot_ = betweenShots;
@@ -405,7 +393,6 @@ bool Replay::shoot(const Person &person, const PeerState &state, bool raisesGun)
         menu::natives::bullet.call(start + (way.normalized() * skipped), target, leastHarm, true, weapon, person, true,
                                    ownSpeed, true);
     }
-    return false;
 }
 
 void Replay::crouch(const Person &person, bool on) {

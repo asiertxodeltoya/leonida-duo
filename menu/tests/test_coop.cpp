@@ -1058,7 +1058,7 @@ TEST(aFriendAimsAgainAfterAFall) {
     CHECK_EQUAL(WalkAiming::count, before + 1);
 }
 
-using ShootAt = test::Recorded<menu::natives::pedShootAt>;
+using Trigger = test::Recorded<menu::natives::pedPullTrigger>;
 using GunIsUp = test::Recorded<menu::natives::pedAiming>;
 using HarmToPlayer = test::Recorded<menu::natives::pedHarmToPlayer>;
 using HarmGiven = test::Recorded<menu::natives::pedHarmGiven>;
@@ -1072,7 +1072,7 @@ constexpr int32_t fullGun = 90;
 void useGunOfFriend() {
     test::putRest(needs<ammoNeeds>);
     WalkAiming::use();
-    ShootAt::use();
+    Trigger::use();
     GunIsUp::use();
     HarmToPlayer::use();
     HarmGiven::use();
@@ -1102,10 +1102,10 @@ TEST(aFriendFiresTheirOwnGun) {
     GunIsUp::result = 1;
     state.shots++;
     framesOf(state, 20);
-    CHECK_EQUAL(ShootAt::count, 1);
+    CHECK_EQUAL(Trigger::count, 1);
     CHECK_EQUAL(Bullet::count, 0); /* not a second one beside it */
-    CHECK(ShootAt::argument<Handle>(0) == Entities::handle(partnerSlot));
-    CHECK(isAbout(ShootAt::argument<Vec3>(2).y, place.y + 20.0F));
+    CHECK(Trigger::argument<Handle>(0) == Entities::handle(partnerSlot));
+    CHECK(isAbout(Trigger::argument<Vec3>(2).y, place.y + 20.0F));
     CHECK_EQUAL(HarmToPlayer::count, 1); /* their own console tells what it hurts */
     CHECK_EQUAL(HarmToPlayer::args[2].f, 0.0F);
     CHECK_EQUAL(HarmGiven::count, 19);
@@ -1114,7 +1114,7 @@ TEST(aFriendFiresTheirOwnGun) {
 
     state.shots += 3;
     framesOf(state, 40);
-    CHECK_EQUAL(ShootAt::count, 4);
+    CHECK_EQUAL(Trigger::count, 4);
     CHECK_EQUAL(HarmToPlayer::count, 1);
 }
 
@@ -1127,10 +1127,10 @@ TEST(aFriendFiresOnceTheGunIsUp) {
     state = aimingAt(place);
     state.shots++; /* as they raise it */
     framesOf(state, 12);
-    CHECK_EQUAL(ShootAt::count + Bullet::count, 0);
+    CHECK_EQUAL(Trigger::count + Bullet::count, 0);
     GunIsUp::result = 1;
     framesOf(state, 2);
-    CHECK_EQUAL(ShootAt::count, 1);
+    CHECK_EQUAL(Trigger::count, 1);
     CHECK_EQUAL(Bullet::count, 0);
 }
 
@@ -1149,44 +1149,14 @@ TEST(aFriendGetsRoundsBeforeTheyFire) {
     CHECK_EQUAL(FillClip::count, 1);
 }
 
-/* Some do not do it, whatever they are told. Their shots are seen all the same. */
-TEST(aGunThatNeverFiresGetsBulletsBesideIt) {
-    PeerState state = startAiming();
-    GunIsUp::result = 1;
-    for (int32_t i = 0; i < 4; i++) {
-        state.shots++;
-        framesOf(state, 12);
-    }
-    CHECK_EQUAL(ShootAt::count, 4);
-    CHECK_EQUAL(Bullet::count, 0);
-    state.shots++;
-    framesOf(state, 12);
-    CHECK_EQUAL(ShootAt::count, 4);
-    CHECK_EQUAL(Bullet::count, 1);
-}
-
 /* Such as while they run. The shot is seen all the same. */
 TEST(aGunThatStaysDownStillHasItsShots) {
     PeerState state = startAiming();
     framesOf(state, 30);
     state.shots++;
     framesOf(state, 10);
-    CHECK_EQUAL(ShootAt::count, 0);
-    CHECK_EQUAL(Bullet::count, 1);
-}
-
-/* A new order would cut it off. */
-TEST(aFriendWhoFiresIsNotToldToAimAnew) {
-    PeerState state = startAiming();
-    GunIsUp::result = 1;
-    const int32_t before = WalkAiming::count;
-    state.shots++;
-    state.aim[0] = 2000; /* and they turn */
-    framesOf(state, 8);
-    CHECK_EQUAL(ShootAt::count, 1);
-    CHECK_EQUAL(WalkAiming::count, before);
-    framesOf(state, 24);
-    CHECK_EQUAL(WalkAiming::count, before + 1);
+    CHECK_EQUAL(Trigger::count, 1);
+    CHECK_EQUAL(Bullet::count, 0);
 }
 
 /* From the message of a friend to the clerk, and the other way round. */

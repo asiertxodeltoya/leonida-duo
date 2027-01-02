@@ -51,9 +51,9 @@ class Replay {
      * the tool, as they do not change what is in their hands any more then. */
     bool act(const ol::Person &person, const PeerState &state, bool hasTool);
 
-    /* Also from a vehicle. Somebody who was told to raise their gun fires it once it is up. All others only get a
-     * bullet that begins near them. Returns whether they fire their own one now. */
-    bool shoot(const ol::Person &person, const PeerState &state, bool raisesGun);
+    /* Also from a vehicle, where they only get a bullet that begins near them. On foot they fire the gun in their
+     * hands. Somebody who was told to raise it gets a moment for that. */
+    void shoot(const ol::Person &person, const PeerState &state, bool raisesGun);
 
     void crouch(const ol::Person &person, bool on);
 
@@ -79,11 +79,8 @@ class Replay {
     ol::Person harmless_;      /* whose shots hurt nobody here */
     uint32_t loaded_ = 0;      /* the weapon that was made ready to fire */
     bool isFull_ = false;      /* its magazine, too */
-    bool isStuck_ = false;     /* the game does not have them fire it */
-    int32_t fired_ = 0;        /* shots that they were told to fire since they raised it */
-    int32_t seen_ = 0;         /* those that the game did */
-    int32_t unseen_ = 0;       /* since the last one that the game did */
-    float unseenFor_ = 0.0F;   /* seconds */
+    int32_t fired_ = 0;        /* shots of their gun since they raised it */
+    int32_t seen_ = 0;         /* those that the game says they fired */
     bool wasShooting_ = false;
     float untilCrouch_ = 0.0F;
 };

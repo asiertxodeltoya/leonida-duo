@@ -4,6 +4,30 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.8
+
+On the branch `loaded-gun`, on top of 0.12.7.
+
+**What:** friends fire the gun in their hands by another way, which needs no order to aim.
+
+**Why:** `ped_shoot_at` of 0.12.6 and 0.12.7 did next to nothing on a console, also with a loaded gun. We do not know why.
+
+**How:**
+
+- `ped_pull_trigger` at `0x6f6a090` (`_SHOOT_TRIGGER_AT_COORDS`) takes its place. By its code it finds the gun in the hand
+  and its muzzle, and fires from there at once.
+- It also works while the gun is down, such as while they run. A gun that is being raised still gets up to 0.6 seconds.
+- The bullet beside them is only left for vehicles.
+- `Mirror` is as in 0.12.5 again, as there is no order any more that a new one could cut off.
+- The gun is still loaded, and its bullets still hurt nobody here.
+
+**Tests:** all pass: 1187 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`.
+
+**Console:** not tried yet. The log tells what the game says: `a friend fired 11, seen here: 11`.
+
+**Open:** whether the arm kicks with each shot, as no animation is asked for.
+
 ## 0.12.7
 
 On the branch `loaded-gun`, on top of 0.12.6.
@@ -25,7 +49,9 @@ there are rounds in the gun, and a new order to aim came between the shots, whic
 **Tests:** two new ones, for the rounds and for a gun that never fires. All pass: 1189 of the menu, 722 of the base, 194 of
 the loader, 20 hidden, and `test-docs`, `texts` and `number-types`.
 
-**Console:** not tried yet.
+**Console:** 60 seconds in a shop on firmware 14.42 with the pretend friend, without a crash. The gun had 0 rounds, so that
+was one fault. **Loaded, it still did not fire:** the game did none of the first 4 shots, and the bullets took over. See
+0.12.8.
 
 ## 0.12.6
 

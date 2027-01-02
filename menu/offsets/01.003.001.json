@@ -287,7 +287,7 @@
     "ped_go_to": { "uid": "0x8705c177a43bb734", "address": "0x704c230", "note": "finds a way around: place, pace, vehicle, bool, flags, distance" },
     "ped_walk_aiming": { "uid": "0xc7a4753feecea54c", "address": "0x70615f0", "note": "place, where to aim, pace, metres, 0, 0, firing pattern or 0, entity; pace 0 to stay, with a place ahead" },
     "ped_aiming": { "uid": "0x4a3021953243129d", "address": "0x6f52c60", "note": "whether their gun is up" },
-    "ped_shoot_at": { "uid": "0xf3b516b4becdc0b1", "address": "0x7054be0", "note": "one shot of somebody whose gun is up: place, milliseconds, firing pattern, 1" },
+    "ped_pull_trigger": { "uid": "0xeaab194fb3a80d82", "address": "0x6f6a090", "note": "one shot of the gun in their hands, from its muzzle, whether it is up or not: place, 1, -1.0, the hand 0, -1.0" },
     "ped_harm_to_player": { "uid": "0xee484ef528851b79", "address": "0x6f7b700", "note": "a factor for what their weapons do to the player" },
     "ped_harm_given": { "uid": "0x382010f8e2e729cb", "address": "0x6f77aa0", "note": "a kind of damage from 0 to 18, and a factor for what they do to all" },
     "ped_stand_still": { "uid": "0x126ce6a66e641ec1", "address": "0x703cfa0", "note": "milliseconds, or -1 until told otherwise" },
