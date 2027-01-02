@@ -49,6 +49,9 @@ and `--wanted 2` try the money and the police: both are real in your game, so do
 In missions with both protagonists, the second player gets the partner that the story already has there. In all others,
 the mod makes the missing one. Both share one screen.
 
+> No test with two controllers on a console is written down yet, so expect faults. The second player cannot fight or shoot.
+> Tell us how it goes.
+
 1. Sign in a second user on the console and give them a controller.
 2. Send `build/leonida-duo.elf` to the console and load the story.
 3. Open the menu with **R3 + D-pad Right**, then **Second player**.
