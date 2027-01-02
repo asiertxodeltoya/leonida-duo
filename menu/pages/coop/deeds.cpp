@@ -36,7 +36,7 @@ constexpr auto ownGunNeeds = listOf<menu::natives::pedPullTrigger, menu::natives
                                     menu::natives::pedInfiniteClip, ammoNeeds>;
 
 constexpr auto reloadNeeds = listOf<menu::natives::pedReloading, menu::natives::pedMakeReload, menu::natives::pedReload,
-                                    menu::natives::pedSetClip, Inventory::weaponNeeds>;
+                                    Inventory::weaponNeeds>;
 
 int32_t itemCount() {
     return foodItems.size() + drinkItems.size() + count(smokes);
@@ -410,7 +410,7 @@ void Replay::beginReload(const Person &person, uint32_t weapon) {
     wasOrdered_ = false;
     reloadsFor_ = 0.0F;
     menu::natives::pedInfiniteClip.call(person, false);
-    menu::natives::pedSetClip.call(person, weapon, 0);
+    emptyGun(person);
     menu::natives::pedMakeReload.call(person);
 }
 

@@ -53,6 +53,15 @@ int32_t loadGun(const Person &person, Weapon weapon) {
     return before;
 }
 
+/* The native for it, 0x29a34b68232d56cb, takes a pointer to an id of the gun and not the weapon: with that the game
+ * crashes. */
+void emptyGun(const Person &person) {
+    const HeldGun *gun = heldGun(person);
+    if (gun && gun->clips && gun->currentClip < gun->clipCount) {
+        gun->clips[gun->currentClip].rounds = 0;
+    }
+}
+
 void fillHeldGun() {
     const Player player = Player::current();
     const Weapon weapon = player.inventory().currentWeapon();

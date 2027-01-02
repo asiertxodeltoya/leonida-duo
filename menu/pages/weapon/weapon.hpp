@@ -22,6 +22,9 @@ void fillHeldGun();
 /* Gives somebody else all the rounds that the gun in their hands takes, without an end. Returns how many they had. */
 int32_t loadGun(const ol::Person &person, ol::Weapon weapon);
 
+/* Takes the rounds out of the magazine of the gun in their hands. */
+void emptyGun(const ol::Person &person);
+
 /* Without taking the rounds from the rest of the ammo. */
 void refillClip();
 

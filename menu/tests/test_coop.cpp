@@ -3,6 +3,7 @@
 #include "game.hpp"
 #include "recorded.hpp"
 
+#include "weapon/ammo_abi.hpp"
 #include "coop/companion.hpp"
 #include "coop/coop.hpp"
 #include "coop/disguise.hpp"
@@ -19,6 +20,7 @@
 #include "self/self.hpp"
 #include "weapon/weapon.hpp"
 
+#include <utility>
 #include <cstring>
 #include <string>
 
@@ -1066,12 +1068,13 @@ using SetAmmo = test::Recorded<menu::natives::pedSetAmmo>;
 using Reloads = test::Recorded<menu::natives::pedReloading>;
 using MakeReload = test::Recorded<menu::natives::pedMakeReload>;
 using OrderReload = test::Recorded<menu::natives::pedReload>;
-using SetClip = test::Recorded<menu::natives::pedSetClip>;
 using FillClip = test::Recorded<menu::natives::pedRefillClip>;
 using EndlessAmmo = test::Recorded<menu::natives::pedInfiniteAmmo>;
 using EndlessClip = test::Recorded<menu::natives::pedInfiniteClip>;
 
 constexpr int32_t fullGun = 90;
+menu::abi::HeldGun gunInHands;
+menu::abi::HeldGun::Clip magazine;
 
 void useGunOfFriend() {
     test::putRest(needs<ammoNeeds>);
@@ -1087,7 +1090,12 @@ void useGunOfFriend() {
     Reloads::use();
     MakeReload::use();
     OrderReload::use();
-    SetClip::use();
+    gunInHands = {};
+    gunInHands.clips = &magazine;
+    gunInHands.clipCount = 1;
+    gunInHands.clipSize = 12;
+    magazine.rounds = 12;
+    test::put(menu::addresses::heldGun, +[](uint32_t /*number*/) { return &std::as_const(gunInHands); });
     test::put(menu::natives::pedAmmoType, +[](NativeContext *context) { context->result[0].u = 77; });
     test::put(
         menu::natives::pedMaxAmmo, +[](NativeContext *context) {
@@ -1162,9 +1170,7 @@ TEST(aFriendReloads) {
     const int32_t orders = WalkAiming::count;
     state.flags |= PeerState::Reloading;
     framesOf(state, 3);
-    CHECK_EQUAL(SetClip::count, 1); /* or the game sees no reason to */
-    CHECK_EQUAL(SetClip::args[2].u, pistol);
-    CHECK_EQUAL(SetClip::args[3].i, 0);
+    CHECK_EQUAL(magazine.rounds, 0); /* or the game sees no reason to */
     CHECK_EQUAL(MakeReload::count, 1);
     CHECK_EQUAL(EndlessClip::args[2].u, 0U);
     Reloads::result = 1;

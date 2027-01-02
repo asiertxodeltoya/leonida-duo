@@ -14,7 +14,7 @@ struct HeldGun {
     };
 
     uint8_t unknown1[0x328];
-    const Clip *clips;
+    Clip *clips;
     uint16_t clipCount;
     uint8_t unknown2[6];
     uint32_t currentClip;
