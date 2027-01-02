@@ -29,9 +29,19 @@ when the friend does.
 **Tests:** four new ones: standing and turning, walking to the side, only a gun in the hands, and again after a fall. All
 pass: 1183 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and `number-types`.
 
-**Console:** not tried yet.
+**Console:** 0.12.5 with a real host and the pretend friend, twice, without a crash:
 
-**Open:** aiming out of a vehicle is not shown.
+- 75 seconds on the street with `--aims`, which also runs and sprints. The host saw the gun go up and said that it looked
+  good. By the log, it was up 4 times of 7, one second after it was raised.
+- 60 seconds in a shop, only standing and walking, with about 50 shots. It was up 5 times of 5. People got scared, and no
+  police came. What the shots looked like there is not told yet.
+
+So it is most likely the running that keeps the gun down. Players do not run while they aim, so nothing was changed for it.
+
+**Open:**
+
+- A real friend who aims, and the look of the shots.
+- Aiming out of a vehicle is not shown.
 
 ## 0.12.4
 

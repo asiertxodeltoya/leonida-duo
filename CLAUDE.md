@@ -167,6 +167,8 @@ Write into `TASKS.md` what went wrong, with the version, and keep both logs.
   answer, and do not let the pretend game answer better than the real one.
 - Before you look for a bug in what people do, ask which switches of the menu are on. With Incognito mode nobody minds a
   weapon, and that looked like a fault of the co-op.
+- Most natives have a name in [vi-natives](https://github.com/ragetools/vi-natives), by their uid. Look there before you
+  search the code of the game.
 - Check each new native with `make natives EBOOT=<your own eboot.bin>`, and look up its arguments, before a console sees
   it. Known game: **01.003.001**. No file of the game may get into the repository.
 
