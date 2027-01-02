@@ -96,6 +96,7 @@ class Crowd {
 
     void read(const Street &news);
     void takeOffered();
+    void takeKept();
     [[nodiscard]] Extra *find(uint16_t id);
     [[nodiscard]] const Extra *find(uint16_t id) const;
     void empty();
@@ -135,6 +136,8 @@ class Crowd {
     static void measureHarm(Extra &extra, const ol::Person &person);
     static bool standsUp(Extra &extra, const ol::Person &person);
     void tellCount();
+
+    KeptRide kept_;
 
     static constexpr int32_t most = Shepherd::mostPeople + Shepherd::mostVehicles;
     static constexpr int32_t mostRefused = 16;

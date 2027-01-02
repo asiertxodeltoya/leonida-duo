@@ -86,3 +86,29 @@ void removeOrLeave(const Vehicle &vehicle) {
     }
     vehicle.remove();
 }
+
+static bool isPassengerOf(const Vehicle &vehicle) {
+    const Player player = Player::current();
+    return vehicle && player && player.vehicle() == vehicle &&
+           menu::natives::pedSeat.call<int32_t>(player) != seats::driver;
+}
+
+void KeptRide::keep(const Vehicle &given, uint16_t itsNumber) {
+    if (isPassengerOf(given)) {
+        *this = {.vehicle = given, .number = itsNumber};
+    }
+}
+
+bool KeptRide::isRidden() const {
+    return isPassengerOf(vehicle);
+}
+
+Vehicle KeptRide::take() {
+    const Vehicle taken = vehicle;
+    taken.keep();
+    taken.setInvincible(true);
+    taken.startEngine();
+    log("[cars] the player still sits in it, so it stays the same one");
+    *this = {};
+    return taken;
+}

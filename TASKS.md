@@ -59,6 +59,6 @@ A good first split: one takes damage, weapons and missions, and the other one ta
 | Whoever comes second into a shop sees no clerk | 0.12.3 | jorcer05, see 0.12.4: not tried on a console yet |
 | People vanish or stutter for one of two players, and the police are missing or a plain empty car | 0.12.8 | jorcer05, see 0.12.9: with 0.14.0 a guest saw all of them on a console with the pretend host |
 | The police go after the host only when a friend stands beside them | 0.14.0 | jorcer05, see 0.14.1: tried for a minute with a pretend friend |
-| The second player is still thrown out of vehicles | 0.12.8 | jorcer05: next |
+| The second player is still thrown out of vehicles | 0.12.8 | jorcer05, see 0.14.2: not tried on a console yet |
 | The second controller on one console does nothing | 0.12.8 | free |
 | Planes and helicopters together do not work | 0.9.1 | free: what goes wrong is not known in detail |

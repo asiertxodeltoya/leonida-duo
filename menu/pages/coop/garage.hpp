@@ -71,6 +71,7 @@ class Garage {
     static void appeared(const ol::Vehicle &vehicle, ol::VehicleResult result);
 
     Place places_[ol::mostPlayers];
+    KeptRide kept_[ol::mostPlayers]; /* also while they are not connected */
     ol::Vehicle own_;
     uint16_t number_ = 0; /* another one for each own vehicle */
     uint16_t taken_ = 0;

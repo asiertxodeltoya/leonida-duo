@@ -980,6 +980,58 @@ TEST(theGuestRidesAlong) {
     CHECK_EQUAL(guestSays().taken, 0);
 }
 
+/* The connection is gone for a moment. Another car in the same place would throw the player out. */
+TEST(aPassengerKeepsTheirCarWhenTheHostIsSilent) {
+    for (const int32_t silence : {120, 300}) { /* frames: only the car is forgotten, or all of the street */
+        startGuest();
+        const Street street = usualStreet();
+        guestFrames(&street, 60);
+        const Vehicle ridden = crowd.vehicle(car);
+        playerRides = slotOf(&ridden.handle());
+        playerSeat = seats::passenger;
+        guestFrames(&street, 5);
+        guestFrames(nullptr, silence);
+        CHECK(!crowd.vehicle(car));
+        CHECK(flags[slotOf(&ridden.handle())] != 0);
+        guestFrames(&street, 120);
+        CHECK(crowd.vehicle(car) == ridden);
+        CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    }
+}
+
+/* After the connection was made anew, the host tells of all with other numbers. */
+TEST(aPassengerKeepsTheirCarWhenItHasAnotherNumber) {
+    startGuest();
+    Street street = usualStreet();
+    guestFrames(&street, 60);
+    const Vehicle ridden = crowd.vehicle(car);
+    playerRides = slotOf(&ridden.handle());
+    playerSeat = seats::passenger;
+    guestFrames(&street, 5);
+    crowd.leave();
+    constexpr uint16_t other = 47;
+    street.looks[0].id = street.moves[0].id = street.moves[1].vehicle = other;
+    street.ride = {.vehicle = other, .seat = seats::driver, .unused = 0};
+    guestFrames(&street, 120);
+    CHECK(crowd.vehicle(other) == ridden);
+    CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+}
+
+/* But not when they went on with another one meanwhile, or have the wheel. */
+TEST(aCarThatThePlayerDrivesStaysTheirs) {
+    startGuest();
+    const Street street = usualStreet();
+    guestFrames(&street, 60);
+    const Vehicle ridden = crowd.vehicle(car);
+    playerRides = slotOf(&ridden.handle());
+    playerSeat = seats::passenger;
+    guestFrames(&street, 5);
+    guestFrames(nullptr, 120);
+    playerSeat = seats::driver;
+    guestFrames(&street, 120);
+    CHECK(crowd.vehicle(car) != ridden);
+}
+
 TEST(whoTakesTheWheelKeepsTheCarsAround) {
     startGuest();
     test::putRest(needs<menu::natives::pedDriveAround, menu::natives::pedWander>);
@@ -1938,6 +1990,30 @@ TEST(theVehicleOfAGuestIsHere) {
     CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 0);
 }
 
+/* As above, for the host in the car of a guest. */
+TEST(theHostKeepsTheirSeatWhenTheGuestIsSilent) {
+    for (const bool isGone : {false, true}) { /* only silent, or connected anew */
+        startHost();
+        connect(0);
+        garageFrames(1, vehicleAt(20.0F, 1), 60);
+        const Vehicle theirs = garage.vehicle(firstOwnVehicle + 1);
+        playerRides = slotOf(&theirs.handle());
+        playerSeat = seats::passenger;
+        garageFrames(1, vehicleAt(20.0F, 1), 5);
+        if (isGone) {
+            garage.leave();
+        }
+        for (int32_t i = 0; i < 300; i++) {
+            test::frame();
+            garage.update(false, false);
+        }
+        CHECK(!garage.vehicle(firstOwnVehicle + 1));
+        garageFrames(1, vehicleAt(20.0F, 1), 120);
+        CHECK(garage.vehicle(firstOwnVehicle + 1) == theirs);
+        CHECK_EQUAL(countOf(EntityKind::Vehicle, ofMenu), 1);
+    }
+}
+
 /* The messages of a friend arrive now a frame early and now a frame late. */
 TEST(unevenMessagesDoNotShakeTheCarOfAFriend) {
     constexpr float speed = 20.0F; /* metres per second */
@@ -2142,8 +2218,28 @@ TEST(aPassengerWhoIsThrownOutGetsBackIn) {
     playerRides = slot; /* and nobody is put back into one that stands, such as by the police */
     passengerFrames(vehicle, 60);
     things[slot].velocity = {};
+    passengerFrames(vehicle, 120);
     playerRides = -1;
     passengerFrames(vehicle, 60);
+    CHECK_EQUAL(IntoVehicle::count, 1);
+}
+
+TEST(aPassengerWhoIsThrownOutByACrashGetsBackIn) {
+    startHost();
+    connect(0);
+    passenger.forget();
+    IntoVehicle::use();
+    const int32_t slot = putCar(-3.0F);
+    sit(putPerson(-3.0F, 0.0F, ofMenu), slot, seats::driver);
+    const Vehicle vehicle(handleOf(slot));
+    things[slot].velocity = {.y = 25.0F};
+    playerRides = slot;
+    playerSeat = seats::passenger;
+    passengerFrames(vehicle, 60);
+    things[slot].velocity = {}; /* it hit something */
+    passengerFrames(vehicle, 2);
+    playerRides = -1;
+    passengerFrames(vehicle, 1);
     CHECK_EQUAL(IntoVehicle::count, 1);
 }
 

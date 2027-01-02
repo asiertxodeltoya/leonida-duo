@@ -78,14 +78,15 @@ void Passenger::stay(List<const Lift> lifts) {
     }
 }
 
-/* The game does that when the vehicle jerks, as it follows the one on another console. */
+/* The game does that when the vehicle jerks, as it follows the one on another console, or hits something that is only
+ * here. Then it may stand for a moment. */
 bool Passenger::isThrownOut(List<const Lift> lifts) const {
     constexpr float getsOut = 4.0F; /* seconds from the button until they are out */
     constexpr float tries = 1.0F;   /* seconds */
-    constexpr float moves = 5.0F;   /* metres per second: from one that stands, the police may have taken them */
+    constexpr float stands = 1.5F;  /* seconds: from one that stands, the police may have taken them */
     constexpr float tooFar = 25.0F; /* metres */
     if (!ridden_ || riddenSeat_ == seats::driver || sinceButton_ < getsOut || sinceOut_ > tries ||
-        ridden_.speed() < moves || Player::current().distanceTo(ridden_) > tooFar || isInCutscene()) {
+        sinceMoving_ > stands || Player::current().distanceTo(ridden_) > tooFar || isInCutscene()) {
         return false;
     }
     for (const Lift &lift : lifts) {
@@ -105,6 +106,10 @@ void Passenger::update(List<const Lift> lifts) {
         vehicle_ = {};
         ridden_ = {};
         return;
+    }
+    if (const Vehicle inside = player.vehicle(); inside || ridden_) {
+        constexpr float moves = 5.0F; /* metres per second */
+        sinceMoving_ = (inside ? inside : ridden_).speed() < moves ? sinceMoving_ + frameSeconds() : 0.0F;
     }
     if (const Vehicle riding = player.vehicle(); riding) {
         vehicle_ = {};

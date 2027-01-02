@@ -188,11 +188,19 @@ void Garage::show(int32_t player) {
         taken_ = 0; /* they have understood */
     }
     if (!isWanted || (their.vehicle && their.made != their.told.number)) {
+        kept_[player].keep(their.vehicle, their.made);
         removeOrLeave(their.vehicle);
         their.vehicle = {};
     }
     if (!isWanted) {
         return;
+    }
+    if (KeptRide &kept = kept_[player]; !their.vehicle && kept.isRidden() && kept.number == their.told.number &&
+                                        kept.vehicle.model() == their.told.model) {
+        their.vehicle = kept.take();
+        their.made = their.told.number;
+        their.track = {};
+        their.isNews = true;
     }
     if (their.vehicle) {
         drive(player);
@@ -250,6 +258,7 @@ void Garage::write(OwnVehicle &own) const {
 
 void Garage::leave(int32_t player) {
     Place &their = places_[player];
+    kept_[player].keep(their.vehicle, their.made);
     removeOrLeave(their.vehicle);
     their = {};
     if (askedPlayer == player) {
@@ -270,6 +279,9 @@ void Garage::leave() {
 
 void Garage::forget() {
     for (Place &each : places_) {
+        each = {};
+    }
+    for (KeptRide &each : kept_) {
         each = {};
     }
     askedPlayer = -1;
