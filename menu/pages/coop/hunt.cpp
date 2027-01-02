@@ -71,6 +71,26 @@ void Hunt::end(Suspect &suspect) {
     suspect = {};
 }
 
+/* The game may go on to want somebody after it was told to forget them, and its police with it. */
+void Hunt::calm(Suspect &suspect, int32_t player) {
+    constexpr uint32_t framesBetween = 30;
+    constexpr uint32_t mostFrames = 60 * 60;
+    const uint32_t age = frameNumber() - suspect.endedAt;
+    if (age == 0 || age % framesBetween != 0) {
+        return;
+    }
+    const bool isStill = isWanted(suspect.person);
+    if (!isStill || age >= mostFrames) {
+        tell(player, isStill ? " stays wanted, frames: " : " is forgotten, frames: ", static_cast<int32_t>(age));
+        suspect = {};
+        return;
+    }
+    clearSuspect(suspect.person);
+    if (Player::current().wantedLevel() == 0) {
+        natives::wantedSet.call(suspect.person, 0); /* this ends all chases, and there is none of the player here */
+    }
+}
+
 void Hunt::update(List<const Person> players, List<const int32_t> stars) {
     const bool isAllowed = !isAnyMissionRunning(); /* which may have police of its own */
     for (int32_t i = 0; i < mostPlayers; i++) {
@@ -78,11 +98,20 @@ void Hunt::update(List<const Person> players, List<const int32_t> stars) {
         const Person person = i < players.size() && i != ownPlayer() ? players[i] : Person();
         const int32_t theirs = i < stars.size() ? stars[i] : 0;
         const bool canBe = isAllowed && theirs > 0 && person && person.isAlive();
-        if (suspect.since != 0 && (!canBe || !(suspect.person == person))) {
+        const bool isSame = suspect.person == person;
+        const bool isOver = suspect.endedAt != 0;
+        if (suspect.since != 0 && !isOver && (!canBe || !isSame)) {
             end(suspect);
-            if (theirs <= 0) {
-                tell(i, " is not wanted any more: ", 0);
+            if (person && isSame) {
+                suspect.person = person;
+                suspect.since = frameNumber();
+                suspect.endedAt = frameNumber();
             }
+            tell(i, " is not wanted any more, stars: ", theirs);
+        } else if (isOver && (canBe || !isSame || !person)) {
+            suspect = {};
+        } else if (isOver && isAllowed) {
+            calm(suspect, i);
         }
         if (!canBe) {
             continue;
@@ -97,7 +126,7 @@ void Hunt::update(List<const Person> players, List<const int32_t> stars) {
 
 void Hunt::leave() {
     for (Suspect &suspect : suspects_) {
-        if (suspect.since != 0) {
+        if (suspect.since != 0 && suspect.endedAt == 0) {
             end(suspect);
         }
     }

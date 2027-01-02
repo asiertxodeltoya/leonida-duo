@@ -1,3 +1,5 @@
+#include <cstring>
+
 #include "check.hpp"
 #include "coop/hunt.hpp"
 #include "fake_missions.hpp"
@@ -86,12 +88,52 @@ TEST(aGuestWithoutStarsIsNotWantedAnyMore) {
     CHECK_EQUAL(Crime::count, 0);
     frames(guest, 2, 60);
     Group::result = 0x1234; /* the game has a group for suspects */
+    Level::result = 0;
     frames(guest, 0, 60);
     CHECK_EQUAL(Clear::count, 1);
     CHECK_EQUAL(Clear::args[0].u, guest.handle().lo);
     CHECK_EQUAL(static_cast<uint32_t>(SetGroup::args[2].u), 0x6f0783f5U);
     for (int32_t i = 0; i < Set::count; i++) {
         CHECK(Set::args[2].i > 0); /* 0 would end the chase of the player here, too */
+    }
+}
+
+namespace {
+
+int32_t levelHere;
+int32_t levelOfGuest;
+int32_t clearsNeeded;
+
+} // namespace
+
+/* On a console the guest was still wanted after the first time, and the police went on. */
+TEST(aGuestIsForgottenAlsoWhenTheGameDoesNotListenAtOnce) {
+    for (const int32_t here : {0, 2}) {
+        const Person guest = start();
+        const FakeMissions missions;
+        levelHere = here;
+        levelOfGuest = 2;
+        clearsNeeded = 3;
+        test::put(
+            natives::wantedLevel, +[](NativeContext *context) {
+                const bool isPlayer = std::memcmp(context->args, &fake::player, sizeof fake::player) == 0;
+                context->result[0].i = isPlayer ? levelHere : levelOfGuest;
+            });
+        test::put(
+            natives::wantedClear, +[](NativeContext * /*context*/) {
+                clearsNeeded--;
+                levelOfGuest = clearsNeeded <= 0 ? 0 : levelOfGuest;
+            });
+        frames(guest, 2, 60);
+        const int32_t sets = Set::count;
+        frames(guest, 0, 20);
+        CHECK_EQUAL(levelOfGuest, 2);
+        frames(guest, 0, 200);
+        CHECK_EQUAL(levelOfGuest, 0);
+        CHECK_EQUAL(clearsNeeded, 0);              /* and not again and again afterwards */
+        CHECK_EQUAL(Set::count > sets, here == 0); /* or the player here would lose their stars, too */
+        frames(guest, 2, 60);
+        CHECK_EQUAL(Crime::count, 2);
     }
 }
 

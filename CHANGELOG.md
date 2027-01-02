@@ -24,22 +24,25 @@ beside each other, so nearly all of the police went after the host: up to 8, and
 - `Hunt` has the game itself take whoever stands for a guest for wanted, with the stars of that guest. It works like "Call
   the police on them", and not during a mission. Orders alone did not last: on a console at most 2 of 3 obeyed, and only
   for some seconds.
+- The game may go on to want a guest after it was told to forget them. It is told again until it does, for up to a minute.
 - The police leave a guest alone who has no stars any more. On a console one of them went on, and five others came to help.
 - The log tells how many were sent, and whom they fight: `[street] police sent after guests`.
 - The game lets somebody fight several at once. The others are now told of the one they were sent after.
 - The messages are the same as in 0.14.0. The console that makes the streets decides, but all should have the same version.
 
-**Tests:** all pass: 1210 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+**Tests:** all pass: 1211 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
 `number-types`. The new ones fail without the change.
 
-**Console:** tried on firmware 14.42 with a pretend friend, for about 50 seconds with 2 stars, until a mission began:
+**Console:** tried on firmware 14.42 with a pretend friend, three times, for 50 seconds to 2 minutes with 2 stars and
+40 seconds with 4:
 
 | | |
 |---|---|
-| The police and a guest | 1 to 5 went after the guest and up to 8 after the host, about 4 of 10 over the whole time |
+| The police and a guest | they come for the host, and after about 10 seconds are split: 47 of 100 went after the guest, and 9 and 9 of them with 4 stars |
+| Whoever stands for the guest | stays on their feet and shows the shots that hit them |
 | A mission that begins | the guest was not wanted any more, and the game went on |
-| Afterwards | nobody went on fighting the guest, also when the stars went away without a mission (an earlier build) |
-| Not known yet | whether they try to arrest the guest and how that looks, more than a minute, and a real friend |
+| Without stars | once nobody went on, and once 1 to 4 came back to the guest for a minute, as the game still wanted them; that is changed since, and not tried again |
+| Not known yet | whether they ever arrest the guest, and a real friend |
 
 0.14.0 was tried in the same way:
 
