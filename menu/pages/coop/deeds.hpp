@@ -63,7 +63,7 @@ class Replay {
   private:
     void count(const PeerState &state);
     void watchShots(const ol::Person &person, bool raisesGun);
-    void makeHarmless(const ol::Person &person, uint32_t weapon);
+    void prepare(const ol::Person &person, uint32_t weapon);
     void begin(const ol::Person &person);
 
     uint32_t file_ = 0;
@@ -77,9 +77,13 @@ class Replay {
     float untilShot_ = 0.0F;
     float raising_ = 0.0F;     /* seconds since they were told to raise it */
     ol::Person harmless_;      /* whose shots hurt nobody here */
-    uint32_t endless_ = 0;     /* the weapon that they never have to reload */
+    uint32_t loaded_ = 0;      /* the weapon that was made ready to fire */
+    bool isFull_ = false;      /* its magazine, too */
+    bool isStuck_ = false;     /* the game does not have them fire it */
     int32_t fired_ = 0;        /* shots that they were told to fire since they raised it */
     int32_t seen_ = 0;         /* those that the game did */
+    int32_t unseen_ = 0;       /* since the last one that the game did */
+    float unseenFor_ = 0.0F;   /* seconds */
     bool wasShooting_ = false;
     float untilCrouch_ = 0.0F;
 };

@@ -56,7 +56,9 @@ void Mirror::stand(const Person &person, float heading) {
 void Mirror::aim(const Person &person, const Vec3 &way, const Vec3 &aimed, float pace) {
     constexpr float soonest = 0.15F; /* seconds */
     constexpr float latest = 1.5F;
-    constexpr float firing = 0.35F;
+    constexpr float latestFiring = 3.0F;
+    constexpr float kick = 0.35F;   /* a new order before that would end their shot */
+    constexpr float firing = 0.8F;  /* until then each shot turns them by itself */
     constexpr float corner = 0.2F; /* radians */
     constexpr float aside = 0.03F; /* radians, as good as */
     constexpr float closeEnough = 0.5F; /* metres */
@@ -64,8 +66,11 @@ void Mirror::aim(const Person &person, const Vec3 &way, const Vec3 &aimed, float
     const Vec3 here = person.position();
     const Vec3 gaze = (aimed - here).normalized();
     const float heading = headingOf(way.x, way.y);
-    const bool isNew = pace != pace_ || turnBetween(heading, heading_) > corner || gaze.distance(gaze_) > aside;
-    if (!isAiming_ || since_ >= latest || (isNew && since_ >= soonest && sinceShot_ >= firing)) {
+    const bool goesElsewhere = pace != pace_ || (pace > 0.0F && turnBetween(heading, heading_) > corner);
+    const bool looksElsewhere = gaze.distance(gaze_) > aside;
+    const bool isFiring = sinceShot_ < firing;
+    const bool isNew = (goesElsewhere && sinceShot_ >= kick) || (looksElsewhere && !isFiring);
+    if (!isAiming_ || since_ >= (isFiring ? latestFiring : latest) || (isNew && since_ >= soonest)) {
         menu::natives::pedWalkAiming.call(person, here + way, aimed, pace, closeEnough, 0, 0, neverFires, Handle());
         isAiming_ = true;
         isWalking_ = false;

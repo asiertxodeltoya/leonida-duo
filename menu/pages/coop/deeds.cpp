@@ -32,7 +32,8 @@ constexpr uint32_t smokes[] = {
 };
 
 constexpr auto ownGunNeeds = listOf<menu::natives::pedShootAt, menu::natives::pedAiming,
-                                    menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven>;
+                                    menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven, menu::natives::pedInfiniteAmmo,
+                                    menu::natives::pedInfiniteClip, ammoNeeds>;
 
 int32_t itemCount() {
     return foodItems.size() + drinkItems.size() + count(smokes);
@@ -303,6 +304,8 @@ void Replay::watchShots(const Person &person, bool raisesGun) {
         raising_ += frameSeconds();
         const bool shoots = menu::natives::pedShooting.isKnown() && menu::natives::pedShooting.call<bool>(person);
         seen_ += shoots && !wasShooting_ ? 1 : 0;
+        unseen_ = shoots ? 0 : unseen_;
+        unseenFor_ = unseen_ > 0 ? unseenFor_ + frameSeconds() : 0.0F;
         wasShooting_ = shoots;
         return;
     }
@@ -316,20 +319,31 @@ void Replay::watchShots(const Person &person, bool raisesGun) {
     wasShooting_ = false;
 }
 
-/* What they hit is hurt by the console of whoever shot. */
-void Replay::makeHarmless(const Person &person, uint32_t weapon) {
-    constexpr int32_t kinds = 19; /* of damage */
+/* What they hit is hurt by the console of whoever shot. The gun gets its rounds as soon as they raise it, as the game
+ * only knows them some frames later. */
+void Replay::prepare(const Person &person, uint32_t weapon) {
+    constexpr int32_t kinds = 19;   /* of damage */
+    constexpr float arrives = 0.2F; /* seconds */
     if (harmless_ != person) {
         harmless_ = person;
-        endless_ = 0;
+        loaded_ = 0;
         menu::natives::pedHarmToPlayer.call(person, 0.0F);
         for (int32_t kind = 0; kind < kinds; kind++) {
             menu::natives::pedHarmGiven.call(person, kind, 0.0F);
         }
     }
-    if (endless_ != weapon && menu::natives::pedInfiniteClip.isKnown()) {
-        endless_ = weapon;
-        menu::natives::pedInfiniteClip.call(person, true);
+    if (loaded_ != weapon) {
+        loaded_ = weapon;
+        isFull_ = false;
+        isStuck_ = false;
+        unseen_ = 0;
+        char line[64];
+        log(TextWriter(line).append("[coop] the gun of a friend had ", loadGun(person, static_cast<Weapon>(weapon)),
+                                    " rounds").text());
+    }
+    if (!isFull_ && raising_ >= arrives) {
+        isFull_ = true;
+        menu::natives::pedRefillClip.call(person);
     }
 }
 
@@ -340,15 +354,22 @@ bool Replay::shoot(const Person &person, const PeerState &state, bool raisesGun)
     constexpr float outOfVehicle = 2.0F;
     constexpr float patience = 0.6F; /* seconds: some never get it up, such as while they run */
     constexpr int32_t takes = 3000;  /* milliseconds, at most */
+    constexpr int32_t tries = 4;
+    constexpr float longEnough = 1.0F; /* seconds */
     constexpr uint32_t oneByOne = 0xc6ee6b4c;
     constexpr Vec3 shoulder = {.z = 0.5F};
     count(state);
     watchShots(person, raisesGun);
+    const auto weapon = static_cast<Weapon>(state.weapon);
+    const bool isReady = raisesGun && isGun(state.weapon) && areKnown(needs<ownGunNeeds, Inventory::weaponNeeds>) &&
+                         person.inventory().currentWeapon() == weapon;
+    if (isReady) {
+        prepare(person, state.weapon);
+    }
     untilShot_ -= untilShot_ > 0.0F ? frameSeconds() : 0.0F;
     if (waiting_ == 0 || untilShot_ > 0.0F) {
         return false;
     }
-    const auto weapon = static_cast<Weapon>(state.weapon);
     if (!isGun(state.weapon) || !areKnown(needs<bulletNeeds, menu::addresses::weaponFind, Inventory::weaponNeeds>)) {
         waiting_ = 0;
         return false;
@@ -358,12 +379,16 @@ bool Replay::shoot(const Person &person, const PeerState &state, bool raisesGun)
         return false;
     }
     const Vec3 target = state.place() + unpackVector(state.aim);
-    if (raisesGun && areKnown(needs<ownGunNeeds>)) {
+    if (isReady && !isStuck_ && unseen_ >= tries && unseenFor_ >= longEnough) {
+        isStuck_ = true;
+        log("[coop] the gun of a friend does not fire, so they get bullets beside it");
+    }
+    if (isReady && !isStuck_) {
         if (menu::natives::pedAiming.call<bool>(person)) {
-            makeHarmless(person, state.weapon);
             menu::natives::pedShootAt.call(person, target, takes, oneByOne, true);
             waiting_--;
             fired_++;
+            unseen_++;
             untilShot_ = betweenShots;
             return true;
         }

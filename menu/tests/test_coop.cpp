@@ -1062,15 +1062,36 @@ using ShootAt = test::Recorded<menu::natives::pedShootAt>;
 using GunIsUp = test::Recorded<menu::natives::pedAiming>;
 using HarmToPlayer = test::Recorded<menu::natives::pedHarmToPlayer>;
 using HarmGiven = test::Recorded<menu::natives::pedHarmGiven>;
+using SetAmmo = test::Recorded<menu::natives::pedSetAmmo>;
+using FillClip = test::Recorded<menu::natives::pedRefillClip>;
+using EndlessAmmo = test::Recorded<menu::natives::pedInfiniteAmmo>;
+using EndlessClip = test::Recorded<menu::natives::pedInfiniteClip>;
 
-/* A friend who aims, and whose gun is not up yet. */
-PeerState startAiming() {
-    startArmed(pistol);
+constexpr int32_t fullGun = 90;
+
+void useGunOfFriend() {
+    test::putRest(needs<ammoNeeds>);
     WalkAiming::use();
     ShootAt::use();
     GunIsUp::use();
     HarmToPlayer::use();
     HarmGiven::use();
+    SetAmmo::use();
+    FillClip::use();
+    EndlessAmmo::use();
+    EndlessClip::use();
+    test::put(menu::natives::pedAmmoType, +[](NativeContext *context) { context->result[0].u = 77; });
+    test::put(
+        menu::natives::pedMaxAmmo, +[](NativeContext *context) {
+            *reinterpret_cast<int32_t *>(context->args[2].u) = fullGun;
+            context->result[0].u = 1;
+        });
+}
+
+/* A friend who aims, and whose gun is not up yet. */
+PeerState startAiming() {
+    startArmed(pistol);
+    useGunOfFriend();
     const PeerState state = aimingAt(place);
     framesOf(state, 30);
     return state;
@@ -1099,11 +1120,7 @@ TEST(aFriendFiresTheirOwnGun) {
 
 TEST(aFriendFiresOnceTheGunIsUp) {
     startArmed(pistol);
-    WalkAiming::use();
-    ShootAt::use();
-    GunIsUp::use();
-    HarmToPlayer::use();
-    HarmGiven::use();
+    useGunOfFriend();
     PeerState state = friendAt(place);
     state.weapon = pistol;
     framesOf(state, 40);
@@ -1115,6 +1132,37 @@ TEST(aFriendFiresOnceTheGunIsUp) {
     framesOf(state, 2);
     CHECK_EQUAL(ShootAt::count, 1);
     CHECK_EQUAL(Bullet::count, 0);
+}
+
+/* An empty one would only click. */
+TEST(aFriendGetsRoundsBeforeTheyFire) {
+    const PeerState state = startAiming();
+    CHECK_EQUAL(SetAmmo::count, 1);
+    CHECK_EQUAL(SetAmmo::args[2].u, 77U);
+    CHECK_EQUAL(SetAmmo::args[3].i, fullGun);
+    CHECK_EQUAL(EndlessAmmo::count, 1);
+    CHECK_EQUAL(EndlessClip::count, 1);
+    CHECK_EQUAL(FillClip::count, 1);
+    CHECK(FillClip::argument<Handle>(0) == Entities::handle(partnerSlot));
+    framesOf(state, 60);
+    CHECK_EQUAL(SetAmmo::count, 1);
+    CHECK_EQUAL(FillClip::count, 1);
+}
+
+/* Some do not do it, whatever they are told. Their shots are seen all the same. */
+TEST(aGunThatNeverFiresGetsBulletsBesideIt) {
+    PeerState state = startAiming();
+    GunIsUp::result = 1;
+    for (int32_t i = 0; i < 4; i++) {
+        state.shots++;
+        framesOf(state, 12);
+    }
+    CHECK_EQUAL(ShootAt::count, 4);
+    CHECK_EQUAL(Bullet::count, 0);
+    state.shots++;
+    framesOf(state, 12);
+    CHECK_EQUAL(ShootAt::count, 4);
+    CHECK_EQUAL(Bullet::count, 1);
 }
 
 /* Such as while they run. The shot is seen all the same. */
@@ -1137,7 +1185,7 @@ TEST(aFriendWhoFiresIsNotToldToAimAnew) {
     framesOf(state, 8);
     CHECK_EQUAL(ShootAt::count, 1);
     CHECK_EQUAL(WalkAiming::count, before);
-    framesOf(state, 8);
+    framesOf(state, 24);
     CHECK_EQUAL(WalkAiming::count, before + 1);
 }
 

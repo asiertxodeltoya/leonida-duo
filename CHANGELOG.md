@@ -4,6 +4,29 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.7
+
+On the branch `loaded-gun`, on top of 0.12.6.
+
+**What:** the gun of a friend is loaded as soon as they raise it, and they are left alone while they fire.
+
+**Why:** in 0.12.6 the game skipped nearly all of their shots. Two likely reasons, neither proven yet: nobody made sure that
+there are rounds in the gun, and a new order to aim came between the shots, which starts the aiming anew.
+
+**How:**
+
+- `loadGun` in `weapon/ammo.cpp` sets the ammo to the most that the gun takes, without an end, and `Replay` fills the
+  magazine 0.2 seconds later. The log tells how many rounds there were before: `the gun of a friend had 0 rounds`.
+- While they fire, `Mirror` does not tell them to aim anew only because they turn, as each shot turns them. Walking
+  another way still does, 0.35 seconds after a shot at the soonest.
+- When the game does none of 4 shots within a second, they get the bullets of 0.12.5 until they take another weapon, so that
+  shots are always seen. The log says so.
+
+**Tests:** two new ones, for the rounds and for a gun that never fires. All pass: 1189 of the menu, 722 of the base, 194 of
+the loader, 20 hidden, and `test-docs`, `texts` and `number-types`.
+
+**Console:** not tried yet.
+
 ## 0.12.6
 
 On the branch `own-gun`, on top of 0.12.5.
@@ -29,7 +52,8 @@ bullet beside them.
 new order while they fire. All pass: 1187 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`,
 `texts` and `number-types`.
 
-**Console:** not tried yet.
+**Console:** 60 seconds in a shop on firmware 14.42 with the pretend friend, without a crash. **The shots did not work:** of
+the 18 that the log counts, the game did one. The gun was down in 3 of 6 looks. See 0.12.7.
 
 **Open:** they do not reload when the friend does. See `TASKS.md` for what else shows that it is a mod.
 

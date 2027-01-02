@@ -44,6 +44,15 @@ void fillAmmo(Weapon weapon) {
     setAmmo(player, ammoTypeOf(player, weapon), mostAmmo(player, weapon));
 }
 
+int32_t loadGun(const Person &person, Weapon weapon) {
+    const uint32_t type = ammoTypeOf(person, weapon);
+    const int32_t before = type != 0 ? person.inventory().amountOf(static_cast<ItemId>(type)) : 0;
+    setAmmo(person, type, mostAmmo(person, weapon));
+    menu::natives::pedInfiniteAmmo.call(person, true);
+    menu::natives::pedInfiniteClip.call(person, true);
+    return before;
+}
+
 void fillHeldGun() {
     const Player player = Player::current();
     const Weapon weapon = player.inventory().currentWeapon();

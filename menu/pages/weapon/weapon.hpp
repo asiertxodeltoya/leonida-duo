@@ -19,6 +19,9 @@ void fillAmmo(ol::Weapon weapon);
 /* The clip of the gun in the player's hands, and as much ammo as the game allows besides. */
 void fillHeldGun();
 
+/* Gives somebody else all the rounds that the gun in their hands takes, without an end. Returns how many they had. */
+int32_t loadGun(const ol::Person &person, ol::Weapon weapon);
+
 /* Without taking the rounds from the rest of the ammo. */
 void refillClip();
 
