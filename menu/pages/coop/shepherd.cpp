@@ -207,6 +207,11 @@ void Shepherd::examine(Shared &shared) {
             nearest = person.distanceTo(players_[i]);
         }
     }
+    /* They can fight several at once. */
+    if (shared.target < mostPlayers && players_[shared.target] &&
+        menu::natives::pedInCombat.call<bool>(person, players_[shared.target])) {
+        shared.opponent = shared.target;
+    }
     constexpr float stands = 1.0F; /* metres per second: whoever runs away does not cower */
     const bool isThreatened = robbery_ && robbery_->isThreatened(person) && shared.opponent == PeerState::nobody &&
                               person.velocity().length() < stands;
@@ -219,34 +224,57 @@ void Shepherd::setStars(List<const int32_t> stars) {
     }
 }
 
-/* Each of the police goes after the nearest one who is wanted. */
-void Shepherd::chase(Shared &shared, const Person &person) {
-    constexpr float reach = 60.0F;         /* metres */
-    constexpr float nearer = 5.0F;         /* metres that a guest has to be nearer than the player here */
-    constexpr uint32_t untilNext = 5 * 60; /* frames */
-    if (shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext) {
-        return;
+/* Those who are about as near share the police: each goes after whoever has the fewest of them. */
+uint8_t Shepherd::targetOf(const Shared &shared, const Person &person) const {
+    constexpr float reach = 60.0F;  /* metres */
+    constexpr float beside = 15.0F; /* metres that somebody may be further away than the nearest one */
+    const bool isPolice = menu::natives::pedGroup.isKnown() && groupOf(person) == PersonGroup::Police;
+    if (!isPolice || !person.isAlive() || person.vehicle()) {
+        return PeerState::nobody;
     }
-    if (!menu::natives::pedGroup.isKnown() || groupOf(person) != PersonGroup::Police || !person.isAlive() ||
-        person.vehicle()) {
-        return;
-    }
-    const int32_t own = ownPlayer();
-    const Player player = Player::current();
-    float nearest = player.wantedLevel() > 0 ? person.distanceTo(player) - nearer : reach;
-    nearest = nearest < reach ? nearest : reach;
-    Person guest;
+    float distances[mostPlayers];
+    int32_t others[mostPlayers] = {}; /* of the police who go after each */
+    float nearest = reach;
     for (int32_t i = 0; i < mostPlayers; i++) {
-        if (i != own && stars_[i] > 0 && players_[i] && players_[i].isAlive() &&
-            person.distanceTo(players_[i]) < nearest) {
-            nearest = person.distanceTo(players_[i]);
-            guest = players_[i];
+        const int32_t stars = i == ownPlayer() ? Player::current().wantedLevel() : stars_[i];
+        const bool isWanted = stars > 0 && players_[i] && players_[i].isAlive();
+        distances[i] = isWanted ? person.distanceTo(players_[i]) : notWanted;
+        nearest = distances[i] < nearest ? distances[i] : nearest;
+    }
+    for (const Shared &each : shared_) {
+        if (&each != &shared && each.look.id != 0 && each.target < mostPlayers) {
+            others[each.target]++;
         }
     }
-    if (guest && !menu::natives::pedInCombat.call<bool>(person, guest)) {
-        shared.chasesAt = frameNumber();
-        person.attack(guest);
+    const auto canBe = [&](int32_t i) { return distances[i] < reach && distances[i] <= nearest + beside; };
+    uint8_t best = PeerState::nobody;
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        const bool isBetter = best == PeerState::nobody || others[i] < others[best] ||
+                              (others[i] == others[best] && distances[i] < distances[best]);
+        if (canBe(i) && isBetter) {
+            best = static_cast<uint8_t>(i);
+        }
     }
+    /* They only change their mind when it evens things out. */
+    const bool stays = shared.target < mostPlayers && canBe(shared.target) && others[shared.target] <= others[best];
+    return stays ? shared.target : best;
+}
+
+/* The game itself has them go after the player here. */
+void Shepherd::chase(Shared &shared, const Person &person) {
+    constexpr uint32_t untilNext = 5 * 60; /* frames */
+    const uint8_t before = shared.target;
+    shared.target = targetOf(shared, person);
+    if (shared.target == PeerState::nobody || shared.target == ownPlayer()) {
+        return;
+    }
+    const bool isTooSoon = shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext;
+    const Person &guest = players_[shared.target];
+    if ((shared.target == before && isTooSoon) || menu::natives::pedInCombat.call<bool>(person, guest)) {
+        return;
+    }
+    shared.chasesAt = frameNumber();
+    person.attack(guest);
 }
 
 /* One in each frame, as it takes a while. Until then the others do not hear of it, or theirs would look like any. */

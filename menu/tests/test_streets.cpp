@@ -1679,6 +1679,108 @@ TEST(thePoliceLeaveAGuestWithoutStarsAlone) {
     CHECK_EQUAL(Attack::count, 0);
 }
 
+namespace {
+
+constexpr int32_t squad = 6;
+int32_t squadStart;
+int32_t ownStars;
+uint64_t toldToAttack[squad]; /* the first half of the handle of whom */
+
+int32_t officerOf(const NativeContext *context) {
+    const int32_t i = slotOf(context->args) - squadStart;
+    return i >= 0 && i < squad ? i : -1;
+}
+
+/* Six of the police, 10 metres from the player, and a guest that far from the player on the other side. */
+Person startSquad(float guestAway) {
+    startHost();
+    squadStart = putPerson(10.0F);
+    for (int32_t i = 1; i < squad; i++) {
+        putPerson(10.0F, static_cast<float>(i) * 0.5F);
+    }
+    for (uint64_t &each : toldToAttack) {
+        each = 0;
+    }
+    test::put(
+        menu::natives::pedGroup,
+        +[](NativeContext *context) { context->result[0].u = officerOf(context) >= 0 ? 0xa49e591c : 0; });
+    test::put(natives::wantedLevel, +[](NativeContext *context) { context->result[0].i = ownStars; });
+    test::put(
+        natives::pedAttack, +[](NativeContext *context) {
+            if (const int32_t i = officerOf(context); i >= 0) {
+                toldToAttack[i] = context->args[2].u;
+            }
+        });
+    /* The game has them fight the player here anyway. */
+    test::put(
+        menu::natives::pedInCombat, +[](NativeContext *context) {
+            const int32_t i = officerOf(context);
+            const bool isPlayer = std::memcmp(context->args + 2, &fake::player, sizeof fake::player) == 0;
+            const bool isTold = i >= 0 && context->args[2].u == toldToAttack[i];
+            context->result[0].u = i >= 0 && ((isPlayer && ownStars > 0) || isTold) ? 1 : 0;
+        });
+    return Person(handleOf(putPerson(-guestAway, 0.0F, ofMenu)));
+}
+
+void squadFrames(const Person &guest, int32_t stars, int32_t count) {
+    const Person here[] = {Person(fake::player), guest};
+    const int32_t all[] = {0, stars};
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        shepherd.setStars(all);
+        shepherd.update(here, {});
+    }
+}
+
+int32_t afterGuest(const Person &guest) {
+    int32_t count = 0;
+    for (const uint64_t each : toldToAttack) {
+        count += each == guest.handle().lo ? 1 : 0;
+    }
+    return count;
+}
+
+} // namespace
+
+TEST(thePoliceAreSplitBetweenFriends) {
+    ownStars = 2;
+    const Person guest = startSquad(2.0F); /* further away than the player */
+    squadFrames(guest, 2, 200);
+    CHECK_EQUAL(afterGuest(guest), squad / 2);
+    squadFrames(guest, 2, 600);
+    CHECK_EQUAL(afterGuest(guest), squad / 2); /* and they stay with them */
+    Street street;
+    int32_t told = 0;
+    shepherd.write(street);
+    for (const StreetMove &move : street.moves) {
+        told += move.id != 0 && (move.flags & StreetMove::Fighting) != 0 && move.opponent == 1 ? 1 : 0;
+    }
+    CHECK_EQUAL(told, squad / 2);
+}
+
+TEST(halfOfThePoliceTurnToAGuestWhoGetsStarsLater) {
+    ownStars = 2;
+    const Person guest = startSquad(2.0F);
+    squadFrames(guest, 0, 200);
+    CHECK_EQUAL(afterGuest(guest), 0);
+    squadFrames(guest, 2, 200);
+    CHECK_EQUAL(afterGuest(guest), squad / 2);
+}
+
+TEST(allOfThePoliceGoAfterTheOnlyOneWithStars) {
+    ownStars = 0;
+    const Person guest = startSquad(2.0F);
+    squadFrames(guest, 2, 200);
+    CHECK_EQUAL(afterGuest(guest), squad);
+}
+
+TEST(thePoliceStayWithWhoeverIsMuchNearer) {
+    ownStars = 2;
+    const Person guest = startSquad(30.0F);
+    squadFrames(guest, 2, 200);
+    CHECK_EQUAL(afterGuest(guest), 0);
+}
+
 TEST(whoeverIsBetweenTwoPacesDoesNotStumble) {
     startGuest();
     Street street = usualStreet();

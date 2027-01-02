@@ -4,6 +4,44 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.14.1
+
+On the branch `police-shares`, on top of 0.14.0.
+
+**What:** when several friends are wanted, the police are split between them.
+
+**Why:** since 0.12.9 one of the police only went after a guest who was 5 metres nearer than the host. Friends mostly stand
+beside each other, so nearly all of the police went after the host: up to 8, and at most 2 after the guest.
+
+**How:**
+
+- `Shepherd::targetOf` picks for each of them whoever has the fewest of the police so far, among those with stars who are
+  within 15 metres of the nearest one. So friends who are apart each have those who are near them. One of the police only
+  changes their mind when that evens things out.
+- The game lets somebody fight several at once. The others are now told of the one they were sent after.
+- The messages are the same as in 0.14.0. The console that makes the streets decides, but all should have the same version.
+
+**Tests:** all pass: 1204 of the menu, 723 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`. The four new ones fail without the change.
+
+**Console:** not tried yet. 0.14.0 was, on firmware 14.42 with a pretend friend:
+
+| As a guest | |
+|---|---|
+| People and cars of the host | all there, and people walk smoothly |
+| A police car | its two officers sit in it |
+| One of the police who shoots | aims and fires; whether it hurts is not known, as the player could not be hurt |
+| Stars of the host | the guest had them too, and lost them with the host |
+
+| As the host | |
+|---|---|
+| A friend who reloads | 8 of 9 were seen, and no crash |
+| A friend beside the player in a vehicle | stayed in it for two rides of about 2 minutes |
+| A shop | nobody was there twice; what a guest sees there is not known |
+| The police and a guest | nearly all went after the host, which is what this version is for |
+
+**Open:** a real friend, the clerk as a guest sees them, and being thrown out of vehicles as a guest.
+
 ## 0.14.0
 
 On the branch `reload`: 0.13.2 and 0.12.9, which is pull request 14 of jorcer05, together.

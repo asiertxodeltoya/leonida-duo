@@ -61,6 +61,7 @@ class Shepherd {
         ol::Entity entity;
         StreetLook look = {};
         uint8_t opponent = PeerState::nobody;
+        uint8_t target = PeerState::nobody; /* whom one of the police should go after */
         int8_t seat = 0;
         uint16_t vehicle = 0;
         bool isCowering = false;
@@ -83,6 +84,8 @@ class Shepherd {
     void takeNextId();
     void take(uintptr_t object, ol::EntityKind kind, ol::List<Shared> places);
     void examine(Shared &shared);
+    /* Which of those with stars the police go after: a player, or nobody. */
+    [[nodiscard]] uint8_t targetOf(const Shared &shared, const ol::Person &person) const;
     void chase(Shared &shared, const ol::Person &person);
     void lookAtVehicle();
     void upset(const Shared &victim, const ol::Person &guest);
