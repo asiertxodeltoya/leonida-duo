@@ -41,7 +41,8 @@ beside each other, so nearly all of the police went after the host: up to 8, and
 | The police and a guest | they come for the host, and after about 10 seconds are split: 47 of 100 went after the guest, and 9 and 9 of them with 4 stars |
 | Whoever stands for the guest | stays on their feet and shows the shots that hit them |
 | A mission that begins | the guest was not wanted any more, and the game went on |
-| Without stars | once nobody went on, and once 1 to 4 came back to the guest for a minute, as the game still wanted them; that is changed since, and not tried again |
+| Without stars, before the last change | once nobody went on, and once 1 to 4 came back to the guest for a minute |
+| Without stars, with it | the game forgot the guest within half a second, twice. Once 1 or 2 fought the guest and the host alike some seconds later, and the stars came back for a second; why is not known. After that nobody did for 28 seconds |
 | Not known yet | whether they ever arrest the guest, and a real friend |
 
 0.14.0 was tried in the same way:
