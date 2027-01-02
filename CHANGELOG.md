@@ -32,15 +32,19 @@ reported, as the reports have no details.
 `number-types`. The five new ones fail without the change. `aPassengerWhoIsThrownOutGetsBackIn` let the car stop in the
 same frame in which the player was out, which is a crash now. There it stands for 2 seconds first.
 
-**Console:** tried on one with firmware 14.42, with `tools/coop_friend.py` as the friend at the wheel. The connection was cut
-16 times for 4 seconds, at 35 to 65 km/h. The passenger, who was the host, still sat in the same car after each of them.
-Once they were thrown out without a cut, for a reason that the log does not tell, and were back in at once.
+**Console:** tried on one with firmware 14.42, with a pretend friend at the wheel. The connection was cut for 4 seconds
+again and again, at 32 to 65 km/h, and the passenger still sat in the same car after each cut:
+
+- 16 of 16 with the passenger as the host, in the car of a guest.
+- 15 of 15 with the passenger as a guest, in the car of the host.
+
+Once on each way they were thrown out without a cut, and were back in at once. The log does not tell why.
 
 **Open:**
 
-- While the connection is gone the car rolls on without the friend. Then it jumps to where they are, 52 to 73 metres here.
-- Not tried: the passenger as a guest in the car of the host, a cut so long that the friend has to join again, a real
-  friend, and a crash that was made on purpose.
+- While the connection is gone the car rolls on without the friend. Then it jumps to where they are, 52 to 73 metres on
+  the first of these ways.
+- Not tried: a real friend, a cut so long that the friend has to join again, and a crash that was made on purpose.
 
 ## 0.14.1
 
