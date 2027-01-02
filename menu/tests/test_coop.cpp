@@ -1066,7 +1066,6 @@ using HarmToPlayer = test::Recorded<menu::natives::pedHarmToPlayer>;
 using HarmGiven = test::Recorded<menu::natives::pedHarmGiven>;
 using SetAmmo = test::Recorded<menu::natives::pedSetAmmo>;
 using Reloads = test::Recorded<menu::natives::pedReloading>;
-using MakeReload = test::Recorded<menu::natives::pedMakeReload>;
 using OrderReload = test::Recorded<menu::natives::pedReload>;
 using FillClip = test::Recorded<menu::natives::pedRefillClip>;
 using EndlessAmmo = test::Recorded<menu::natives::pedInfiniteAmmo>;
@@ -1088,7 +1087,6 @@ void useGunOfFriend() {
     EndlessAmmo::use();
     EndlessClip::use();
     Reloads::use();
-    MakeReload::use();
     OrderReload::use();
     gunInHands = {};
     gunInHands.clips = &magazine;
@@ -1171,12 +1169,11 @@ TEST(aFriendReloads) {
     state.flags |= PeerState::Reloading;
     framesOf(state, 3);
     CHECK_EQUAL(magazine.rounds, 0); /* or the game sees no reason to */
-    CHECK_EQUAL(MakeReload::count, 1);
+    CHECK_EQUAL(OrderReload::count, 1);
     CHECK_EQUAL(EndlessClip::args[2].u, 0U);
     Reloads::result = 1;
     framesOf(state, 60);
-    CHECK_EQUAL(MakeReload::count, 1);
-    CHECK_EQUAL(OrderReload::count, 0);
+    CHECK_EQUAL(OrderReload::count, 1);
     CHECK_EQUAL(WalkAiming::count, orders); /* which would end it */
 
     Reloads::result = 0;
@@ -1187,18 +1184,21 @@ TEST(aFriendReloads) {
     CHECK_EQUAL(WalkAiming::count, orders + 1);
 }
 
-TEST(aFriendWhoDoesNotReloadIsOrderedTo) {
+/* They stand still for it, so whoever runs would fall too far behind. */
+TEST(aFriendReloadsWhileTheyWalkButNotWhileTheyRun) {
     PeerState state = startAiming();
     state.flags |= PeerState::Reloading;
-    framesOf(state, 30);
+    state.velocity[1] = 1.5F;
+    framesOf(state, 5);
     CHECK_EQUAL(OrderReload::count, 1);
     state.flags &= ~PeerState::Reloading;
     framesOf(state, 3);
+    const int32_t orders = WalkAiming::count;
     state.flags |= PeerState::Reloading;
-    state.velocity[1] = 1.5F; /* it would stop them */
-    framesOf(state, 30);
-    CHECK_EQUAL(MakeReload::count, 2);
+    state.velocity[1] = 5.0F;
+    framesOf(state, 100);
     CHECK_EQUAL(OrderReload::count, 1);
+    CHECK(WalkAiming::count > orders); /* they go on */
 }
 
 /* Each order begins anew, so too many of them keep the gun down. */
@@ -1215,6 +1215,13 @@ TEST(aFriendWhoWalksGetsTimeToRaiseTheirGun) {
         framesOf(state, 1);
     }
     CHECK_EQUAL(WalkAiming::count, 1);
+
+    GunIsUp::result = 1;
+    framesOf(state, 10);
+    const int32_t before = WalkAiming::count;
+    state.aim[0] = static_cast<int16_t>(state.aim[0] - 400); /* a bit to the side */
+    framesOf(state, 20);
+    CHECK_EQUAL(WalkAiming::count, before);
 }
 
 /* Such as while they run. The shot is seen all the same. */

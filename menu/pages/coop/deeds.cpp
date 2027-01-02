@@ -35,7 +35,7 @@ constexpr auto ownGunNeeds = listOf<menu::natives::pedPullTrigger, menu::natives
                                     menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven, menu::natives::pedInfiniteAmmo,
                                     menu::natives::pedInfiniteClip, ammoNeeds>;
 
-constexpr auto reloadNeeds = listOf<menu::natives::pedReloading, menu::natives::pedMakeReload, menu::natives::pedReload,
+constexpr auto reloadNeeds = listOf<menu::natives::pedReloading, menu::natives::pedReload,
                                     Inventory::weaponNeeds>;
 
 int32_t itemCount() {
@@ -411,23 +411,20 @@ void Replay::beginReload(const Person &person, uint32_t weapon) {
     reloadsFor_ = 0.0F;
     menu::natives::pedInfiniteClip.call(person, false);
     emptyGun(person);
-    menu::natives::pedMakeReload.call(person);
 }
 
 void Replay::endReload(const Person &person) {
     isReloading_ = false;
     menu::natives::pedInfiniteClip.call(person, true);
     menu::natives::pedRefillClip.call(person);
-    log(!hasReloaded_ ? "[coop] a friend reloaded, but they did not here"
-        : wasOrdered_ ? "[coop] a friend reloaded, and so did they here, by an order"
-                      : "[coop] a friend reloaded, and so did they here");
+    log(hasReloaded_ ? "[coop] a friend reloaded, and so did they here"
+                     : "[coop] a friend reloaded, but they did not here");
 }
 
 bool Replay::reload(const Person &person, const PeerState &state) {
-    constexpr float begins = 0.3F;  /* seconds */
-    constexpr float gaveUp = 0.8F;
+    constexpr float gaveUp = 0.8F; /* seconds */
     constexpr float longest = 5.0F;
-    constexpr float standing = 0.5F; /* metres per second */
+    constexpr float walks = 2.5F; /* metres per second: whoever runs would fall too far behind */
     if (!areKnown(needs<ownGunNeeds, reloadNeeds>)) {
         return false;
     }
@@ -445,14 +442,14 @@ bool Replay::reload(const Person &person, const PeerState &state) {
         beginReload(person, state.weapon);
     }
     reloadsFor_ += frameSeconds();
-    const bool stands = state.way().horizontalLength() < standing;
+    const bool isSlow = state.way().horizontalLength() < walks;
     const bool does = menu::natives::pedReloading.call<bool>(person);
     hasReloaded_ |= does;
-    if (!hasReloaded_ && !wasOrdered_ && stands && reloadsFor_ >= begins) {
-        wasOrdered_ = true; /* it stops what they do, so only while they stand */
+    if (!wasOrdered_ && isSlow) {
+        wasOrdered_ = true; /* they stand still for it, and catch up later */
         menu::natives::pedReload.call(person, true);
     }
-    return stands && (does || (!hasReloaded_ && reloadsFor_ < gaveUp)) && reloadsFor_ < longest;
+    return wasOrdered_ && (does || (!hasReloaded_ && reloadsFor_ < gaveUp)) && reloadsFor_ < longest;
 }
 
 void Replay::crouch(const Person &person, bool on) {

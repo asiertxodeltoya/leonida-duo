@@ -4,6 +4,28 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.13.2
+
+On the branch `reload`, on top of 0.13.1.
+
+**What:** friends who walk reload too, and should keep their gun up.
+
+**Why:** see the table of 0.13.1.
+
+**How:**
+
+- `ped_reload` is now for those who walk as well, up to 2.5 metres per second. They stand still for it and catch up later.
+  Whoever runs does not reload here, as they would fall too far behind. `ped_make_reload` is gone.
+- Each order to aim takes the gun down for a moment. While they walk, they only get one when they turn by 0.6 radians, begin
+  or stop walking, or after 3 seconds. Small changes of pace no longer bring one. Standing is as before.
+
+**Tests:** all pass: 1191 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
+`number-types`.
+
+**Console:** not tried yet.
+
+**Open:** while they walk, they may aim up to 0.6 radians beside the right way. Their shots still go where the friend aims.
+
 ## 0.13.1
 
 On the branch `reload`, on top of 0.13.0.
@@ -20,7 +42,14 @@ gone from the offsets. The three others for reloading only take the person, by t
 **Tests:** all pass: 1191 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`, `texts` and
 `number-types`. They could not have found the fault, as the pretend game takes any argument.
 
-**Console:** not tried yet. Which way of reloading works is not known.
+**Console:** 74 seconds on firmware 14.42 with the pretend friend, with 6 reloads and no crash. The game did 66 shots of 66.
+
+| | reloaded | the gun was up |
+|---|---|---|
+| standing | 3 times of 3, by the order `ped_reload` | 228 of 257 tenths of a second |
+| walking | 0 of 3, as the order was only for those who stand | 80 of 269 |
+
+`ped_make_reload` did nothing in any of the 6.
 
 ## 0.13.0
 
