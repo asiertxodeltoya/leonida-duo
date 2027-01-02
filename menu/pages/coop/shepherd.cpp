@@ -228,12 +228,15 @@ void Shepherd::setStars(List<const int32_t> stars) {
     }
 }
 
+static bool isOfPolice(const Person &person) {
+    return menu::natives::pedGroup.isKnown() && groupOf(person) == PersonGroup::Police;
+}
+
 /* Those who are about as near share the police: each goes after whoever has the fewest of them. */
 uint8_t Shepherd::targetOf(const Shared &shared, const Person &person) const {
     constexpr float reach = 60.0F;  /* metres */
     constexpr float beside = 15.0F; /* metres that somebody may be further away than the nearest one */
-    const bool isPolice = menu::natives::pedGroup.isKnown() && groupOf(person) == PersonGroup::Police;
-    if (!isPolice || !person.isAlive() || person.vehicle()) {
+    if (!isOfPolice(person) || !person.isAlive() || person.vehicle()) {
         return PeerState::nobody;
     }
     float distances[mostPlayers];
@@ -277,6 +280,21 @@ void Shepherd::callBack(Shared &shared) {
     }
 }
 
+/* The game does not know that a guest lost their stars. The police would fight them for ever, and more of them would
+ * come to help. Those whom a guest gave a reason go on. */
+void Shepherd::leaveInnocent(const Shared &shared, const Person &person) const {
+    if (shared.upsetAt != 0 || !person.isAlive() || person.vehicle() || !isOfPolice(person)) {
+        return;
+    }
+    for (int32_t i = 0; i < mostPlayers; i++) {
+        if (i != ownPlayer() && players_[i] && stars_[i] <= 0 &&
+            menu::natives::pedInCombat.call<bool>(person, players_[i])) {
+            person.stop();
+            return;
+        }
+    }
+}
+
 /* How well the police obey cannot be seen in any other way. */
 void Shepherd::tellPolice() {
     constexpr float each = 5.0F; /* seconds */
@@ -316,6 +334,7 @@ void Shepherd::chase(Shared &shared, const Person &person) {
     shared.target = targetOf(shared, person);
     if (shared.target == PeerState::nobody || shared.target == ownPlayer()) {
         callBack(shared);
+        leaveInnocent(shared, person);
         return;
     }
     const bool isTooSoon = shared.chasesAt != 0 && frameNumber() - shared.chasesAt < untilNext;

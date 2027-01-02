@@ -89,6 +89,7 @@ class Shepherd {
     [[nodiscard]] uint8_t targetOf(const Shared &shared, const ol::Person &person) const;
     void chase(Shared &shared, const ol::Person &person);
     static void callBack(Shared &shared);
+    void leaveInnocent(const Shared &shared, const ol::Person &person) const;
     void tellPolice();
     void lookAtVehicle();
     void upset(const Shared &victim, const ol::Person &guest);

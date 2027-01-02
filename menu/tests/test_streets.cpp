@@ -1813,6 +1813,18 @@ TEST(thePoliceMindEverythingAgainAfterwards) {
     CHECK_EQUAL(whoMindNothing(), 0);
 }
 
+/* Others of the police come to help by themselves, and nobody sent those. */
+TEST(nobodyOfThePoliceFightsAGuestWithoutStars) {
+    ownStars = 0;
+    const Person guest = startSquad(2.0F);
+    squadFrames(guest, 0, 60);
+    for (uint64_t &each : toldToAttack) {
+        each = guest.handle().lo;
+    }
+    squadFrames(guest, 0, 60);
+    CHECK_EQUAL(afterGuest(guest), 0);
+}
+
 TEST(thePoliceStayWithWhoeverIsMuchNearer) {
     ownStars = 2;
     const Person guest = startSquad(30.0F);
