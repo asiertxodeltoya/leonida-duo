@@ -4,6 +4,35 @@ Every update gets an entry here before it is pushed, the newest first, so that t
 there is. It says what changed, why, how it was tested, and what nobody has tried yet. "Tests" means the pretend game on
 a computer. "Console" means a real PS5: say whether a real friend was there or `tools/coop_friend.py`.
 
+## 0.12.6
+
+On the branch `own-gun`, on top of 0.12.5.
+
+**What:** friends fire the gun in their hands, so the flash, the kick and the shot belong together. Before, the mod made a
+bullet beside them.
+
+**Why:** the host saw the shots of 0.12.5, but badly out of sync with the gun. The raised gun made that plain.
+
+**How:**
+
+- `ped_shoot_at` at `0x7054be0` (`_TASK_FORCE_SHOOT_AT_COORD_WHILE_AIMING`) has somebody whose gun is up fire once. Each
+  shot of the friend is one call.
+- A shot waits until the gun is up, for 0.6 seconds at most. After that, and from a vehicle, it is the bullet of before, so
+  no shot gets lost. That is also how it goes while they run.
+- Their real bullets hurt nobody here: `ped_harm_given` and `ped_harm_to_player` are 0 for them. The console of whoever
+  shot tells the harm, as before. They never have to reload.
+- `Mirror` gives no new order to aim for 0.35 seconds after a shot, as that would cut it off.
+- When the gun goes down, the log tells how many shots it was told and how many the game did: `a friend fired 11, seen
+  here: 11`.
+
+**Tests:** four new ones: their own gun without harm, waiting until it is up, the shots of a gun that stays down, and no
+new order while they fire. All pass: 1187 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test-docs`,
+`texts` and `number-types`.
+
+**Console:** not tried yet.
+
+**Open:** they do not reload when the friend does. See `TASKS.md` for what else shows that it is a mod.
+
 ## 0.12.5
 
 On the branch `friends-aim`, for the issue "Find the native that makes somebody aim a weapon".
@@ -34,7 +63,8 @@ pass: 1183 of the menu, 722 of the base, 194 of the loader, 20 hidden, and `test
 - 75 seconds on the street with `--aims`, which also runs and sprints. The host saw the gun go up and said that it looked
   good. By the log, it was up 4 times of 7, one second after it was raised.
 - 60 seconds in a shop, only standing and walking, with about 50 shots. It was up 5 times of 5. People got scared, and no
-  police came. What the shots looked like there is not told yet.
+  police came. The host saw
+  the shots, but badly out of sync with the gun: see 0.12.6.
 
 So it is most likely the running that keeps the gun down. Players do not run while they aim, so nothing was changed for it.
 

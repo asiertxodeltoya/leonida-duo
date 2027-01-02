@@ -27,6 +27,10 @@ them only. The way there:
 The repository is public since 0.12.4, so whatever gets pushed can be read by everybody, and stays in the history. It is
 made for people who own the game, in story mode, and never for the official online mode.
 
+**It has to feel real.** Whoever plays should forget that it is a mod, and feel that somebody else is there. Something that
+works but looks odd is not done: look at timing, animations, sound and sudden jumps. Have the game's own people do it with
+the game's own animations, and only make effects beside them when there is no other way.
+
 ## How it works
 
 The payload is one file, `leonida-duo.elf`. It has two parts:

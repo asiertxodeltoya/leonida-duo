@@ -372,7 +372,7 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
             if (state.is(PeerState::Aiming)) {
                 arms_.hold(person_, state.weapon);
             }
-            replay_.shoot(person_, state);
+            replay_.shoot(person_, state, false);
         }
         return;
     }
@@ -393,10 +393,12 @@ void Companion::mirror(const PeerState &state, float age, const Company &company
     }
     arms_.hold(person_, state.weapon);
     replay_.crouch(person_, state.is(PeerState::Crouching));
-    replay_.shoot(person_, state);
     const bool aims = state.is(PeerState::Aiming) && isGun(state.weapon) && arms_.has(state.weapon);
     const Vec3 aimed = state.place() + unpackVector(state.aim);
     tellAim(aims);
+    if (replay_.shoot(person_, state, aims || mirror_.isAiming())) {
+        mirror_.letShoot(); /* before it may turn them, which would end the shot */
+    }
     mirror_.follow(person_, state, age, company.opponent, aims ? &aimed : nullptr);
 }
 

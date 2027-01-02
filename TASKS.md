@@ -20,6 +20,8 @@ Take one by writing your name. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | The pose of aiming | A | `mirror`, `companion` | in 0.12.5, works on a console with the pretend friend; not tried with a real one |
 | Weapons: aiming out of a vehicle, what is thrown, and what explodes | | `deeds` | free: natives for it are in vi-natives, see 0.12.5 |
 | Vehicles: damage, doors, lights and colors of those of the host | | `garage`, `crowd` | free |
+| Friends look natural: reload, look at whom they talk to, take cover, climb, use the phone | | `deeds`, `mirror` | free, one at a time: vi-natives has a native for each |
+| Friends get into a car by its door, and do not just sit there | | `companion`, `garage` | free |
 | Weather of the host | | `weather` (new) | free |
 | Missions: tell which one the host plays, start it for all | | `missions` (new) | free |
 | Missions: shared enemies and targets | | `missions`, `enemies` (new) | after the one above |

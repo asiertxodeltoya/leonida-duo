@@ -51,8 +51,9 @@ class Replay {
      * the tool, as they do not change what is in their hands any more then. */
     bool act(const ol::Person &person, const PeerState &state, bool hasTool);
 
-    /* Also from a vehicle. */
-    void shoot(const ol::Person &person, const PeerState &state);
+    /* Also from a vehicle. Somebody who was told to raise their gun fires it once it is up. All others only get a
+     * bullet that begins near them. Returns whether they fire their own one now. */
+    bool shoot(const ol::Person &person, const PeerState &state, bool raisesGun);
 
     void crouch(const ol::Person &person, bool on);
 
@@ -60,6 +61,9 @@ class Replay {
     void forget() { *this = {}; }
 
   private:
+    void count(const PeerState &state);
+    void watchShots(const ol::Person &person, bool raisesGun);
+    void makeHarmless(const ol::Person &person, uint32_t weapon);
     void begin(const ol::Person &person);
 
     uint32_t file_ = 0;
@@ -71,5 +75,11 @@ class Replay {
     uint16_t shots_ = 0;
     int32_t waiting_ = 0; /* shots that are still to be shown */
     float untilShot_ = 0.0F;
+    float raising_ = 0.0F;     /* seconds since they were told to raise it */
+    ol::Person harmless_;      /* whose shots hurt nobody here */
+    uint32_t endless_ = 0;     /* the weapon that they never have to reload */
+    int32_t fired_ = 0;        /* shots that they were told to fire since they raised it */
+    int32_t seen_ = 0;         /* those that the game did */
+    bool wasShooting_ = false;
     float untilCrouch_ = 0.0F;
 };

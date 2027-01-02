@@ -1058,6 +1058,89 @@ TEST(aFriendAimsAgainAfterAFall) {
     CHECK_EQUAL(WalkAiming::count, before + 1);
 }
 
+using ShootAt = test::Recorded<menu::natives::pedShootAt>;
+using GunIsUp = test::Recorded<menu::natives::pedAiming>;
+using HarmToPlayer = test::Recorded<menu::natives::pedHarmToPlayer>;
+using HarmGiven = test::Recorded<menu::natives::pedHarmGiven>;
+
+/* A friend who aims, and whose gun is not up yet. */
+PeerState startAiming() {
+    startArmed(pistol);
+    WalkAiming::use();
+    ShootAt::use();
+    GunIsUp::use();
+    HarmToPlayer::use();
+    HarmGiven::use();
+    const PeerState state = aimingAt(place);
+    framesOf(state, 30);
+    return state;
+}
+
+TEST(aFriendFiresTheirOwnGun) {
+    PeerState state = startAiming();
+    GunIsUp::result = 1;
+    state.shots++;
+    framesOf(state, 20);
+    CHECK_EQUAL(ShootAt::count, 1);
+    CHECK_EQUAL(Bullet::count, 0); /* not a second one beside it */
+    CHECK(ShootAt::argument<Handle>(0) == Entities::handle(partnerSlot));
+    CHECK(isAbout(ShootAt::argument<Vec3>(2).y, place.y + 20.0F));
+    CHECK_EQUAL(HarmToPlayer::count, 1); /* their own console tells what it hurts */
+    CHECK_EQUAL(HarmToPlayer::args[2].f, 0.0F);
+    CHECK_EQUAL(HarmGiven::count, 19);
+    CHECK_EQUAL(HarmGiven::args[2].i, 18);
+    CHECK_EQUAL(HarmGiven::args[3].f, 0.0F);
+
+    state.shots += 3;
+    framesOf(state, 40);
+    CHECK_EQUAL(ShootAt::count, 4);
+    CHECK_EQUAL(HarmToPlayer::count, 1);
+}
+
+TEST(aFriendFiresOnceTheGunIsUp) {
+    startArmed(pistol);
+    WalkAiming::use();
+    ShootAt::use();
+    GunIsUp::use();
+    HarmToPlayer::use();
+    HarmGiven::use();
+    PeerState state = friendAt(place);
+    state.weapon = pistol;
+    framesOf(state, 40);
+    state = aimingAt(place);
+    state.shots++; /* as they raise it */
+    framesOf(state, 12);
+    CHECK_EQUAL(ShootAt::count + Bullet::count, 0);
+    GunIsUp::result = 1;
+    framesOf(state, 2);
+    CHECK_EQUAL(ShootAt::count, 1);
+    CHECK_EQUAL(Bullet::count, 0);
+}
+
+/* Such as while they run. The shot is seen all the same. */
+TEST(aGunThatStaysDownStillHasItsShots) {
+    PeerState state = startAiming();
+    framesOf(state, 30);
+    state.shots++;
+    framesOf(state, 10);
+    CHECK_EQUAL(ShootAt::count, 0);
+    CHECK_EQUAL(Bullet::count, 1);
+}
+
+/* A new order would cut it off. */
+TEST(aFriendWhoFiresIsNotToldToAimAnew) {
+    PeerState state = startAiming();
+    GunIsUp::result = 1;
+    const int32_t before = WalkAiming::count;
+    state.shots++;
+    state.aim[0] = 2000; /* and they turn */
+    framesOf(state, 8);
+    CHECK_EQUAL(ShootAt::count, 1);
+    CHECK_EQUAL(WalkAiming::count, before);
+    framesOf(state, 8);
+    CHECK_EQUAL(WalkAiming::count, before + 1);
+}
+
 /* From the message of a friend to the clerk, and the other way round. */
 TEST(friendsRobAShopTogether) {
     using Cower = test::Recorded<menu::natives::pedCower>;

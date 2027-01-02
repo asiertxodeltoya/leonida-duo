@@ -31,6 +31,9 @@ constexpr uint32_t smokes[] = {
     textKeyOf("consumable_pocket_weed_420"),
 };
 
+constexpr auto ownGunNeeds = listOf<menu::natives::pedShootAt, menu::natives::pedAiming,
+                                    menu::natives::pedHarmToPlayer, menu::natives::pedHarmGiven>;
+
 int32_t itemCount() {
     return foodItems.size() + drinkItems.size() + count(smokes);
 }
@@ -283,44 +286,101 @@ bool Replay::act(const Person &person, const PeerState &state, bool hasTool) {
     return true;
 }
 
-/* What it hits is hurt by the console of whoever shot, so this one does as little harm as there is. */
-void Replay::shoot(const Person &person, const PeerState &state) {
+void Replay::count(const PeerState &state) {
     constexpr int32_t most = 6;      /* more is late, and too late to be shown */
     constexpr int32_t noShots = 200; /* so many at once are a count that started again */
-    constexpr int32_t leastHarm = 1;
-    constexpr float ownSpeed = -1.0F;
-    constexpr float fromHands = 0.8F; /* metres */
-    constexpr float outOfVehicle = 2.0F;
-    constexpr Vec3 shoulder = {.z = 0.5F};
     const auto more = static_cast<uint16_t>(state.shots - shots_);
     if (knowsShots_ && more < noShots) {
         waiting_ = waiting_ + more > most ? most : waiting_ + more;
     }
     shots_ = state.shots;
     knowsShots_ = true;
+}
+
+/* Tells in the log how many of their shots the game really did, as only the console shows that. */
+void Replay::watchShots(const Person &person, bool raisesGun) {
+    if (raisesGun) {
+        raising_ += frameSeconds();
+        const bool shoots = menu::natives::pedShooting.isKnown() && menu::natives::pedShooting.call<bool>(person);
+        seen_ += shoots && !wasShooting_ ? 1 : 0;
+        wasShooting_ = shoots;
+        return;
+    }
+    if (fired_ > 0) {
+        char line[64];
+        log(TextWriter(line).append("[coop] a friend fired ", fired_, ", seen here: ", seen_).text());
+    }
+    raising_ = 0.0F;
+    fired_ = 0;
+    seen_ = 0;
+    wasShooting_ = false;
+}
+
+/* What they hit is hurt by the console of whoever shot. */
+void Replay::makeHarmless(const Person &person, uint32_t weapon) {
+    constexpr int32_t kinds = 19; /* of damage */
+    if (harmless_ != person) {
+        harmless_ = person;
+        endless_ = 0;
+        menu::natives::pedHarmToPlayer.call(person, 0.0F);
+        for (int32_t kind = 0; kind < kinds; kind++) {
+            menu::natives::pedHarmGiven.call(person, kind, 0.0F);
+        }
+    }
+    if (endless_ != weapon && menu::natives::pedInfiniteClip.isKnown()) {
+        endless_ = weapon;
+        menu::natives::pedInfiniteClip.call(person, true);
+    }
+}
+
+bool Replay::shoot(const Person &person, const PeerState &state, bool raisesGun) {
+    constexpr int32_t leastHarm = 1;
+    constexpr float ownSpeed = -1.0F;
+    constexpr float fromHands = 0.8F; /* metres */
+    constexpr float outOfVehicle = 2.0F;
+    constexpr float patience = 0.6F; /* seconds: some never get it up, such as while they run */
+    constexpr int32_t takes = 3000;  /* milliseconds, at most */
+    constexpr uint32_t oneByOne = 0xc6ee6b4c;
+    constexpr Vec3 shoulder = {.z = 0.5F};
+    count(state);
+    watchShots(person, raisesGun);
     untilShot_ -= untilShot_ > 0.0F ? frameSeconds() : 0.0F;
     if (waiting_ == 0 || untilShot_ > 0.0F) {
-        return;
+        return false;
     }
     const auto weapon = static_cast<Weapon>(state.weapon);
     if (!isGun(state.weapon) || !areKnown(needs<bulletNeeds, menu::addresses::weaponFind, Inventory::weaponNeeds>)) {
         waiting_ = 0;
-        return;
+        return false;
     }
     if (person.inventory().currentWeapon() != weapon || !canFire(weapon)) {
         waiting_ = 1; /* it is on its way into their hands */
-        return;
+        return false;
+    }
+    const Vec3 target = state.place() + unpackVector(state.aim);
+    if (raisesGun && areKnown(needs<ownGunNeeds>)) {
+        if (menu::natives::pedAiming.call<bool>(person)) {
+            makeHarmless(person, state.weapon);
+            menu::natives::pedShootAt.call(person, target, takes, oneByOne, true);
+            waiting_--;
+            fired_++;
+            untilShot_ = betweenShots;
+            return true;
+        }
+        if (raising_ < patience) {
+            return false;
+        }
     }
     waiting_--;
     untilShot_ = betweenShots;
     const Vec3 start = person.position() + shoulder;
-    const Vec3 target = state.place() + unpackVector(state.aim);
     const Vec3 way = target - start;
     const float skipped = person.vehicle() ? outOfVehicle : fromHands;
     if (way.length() > skipped) {
         menu::natives::bullet.call(start + (way.normalized() * skipped), target, leastHarm, true, weapon, person, true,
                                    ownSpeed, true);
     }
+    return false;
 }
 
 void Replay::crouch(const Person &person, bool on) {
